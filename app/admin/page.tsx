@@ -63,7 +63,20 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import type { SiteConfig } from "@/lib/site-config";
+import {
+  formatRelativeTime,
+  formatDurationSeconds,
+  formatBanRemaining,
+} from "@/components/admin/admin-utils";
+
+const AdminAdsTab = dynamic(() => import("@/components/admin/admin-ads-tab"));
+const AdminMaintenanceTab = dynamic(() => import("@/components/admin/admin-maintenance-tab"));
+const AdminCacheTab = dynamic(() => import("@/components/admin/admin-cache-tab"));
+const AdminSettingsTab = dynamic(() => import("@/components/admin/admin-settings-tab"));
+const AdminSecurityTab = dynamic(() => import("@/components/admin/admin-security-tab"));
+const AdminReportsTab = dynamic(() => import("@/components/admin/admin-reports-tab"));
 
 type AdminTab =
   | "overview"
@@ -79,7 +92,18 @@ type AdminTab =
 
 export default function AdminDashboardPage() {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<AdminTab>("overview");
+  const [activeTab, setActiveTab] = useState<AdminTab>(() => {
+    if (typeof window !== "undefined") {
+      const params = new URLSearchParams(window.location.search);
+      const tab = params.get("tab") as AdminTab | null;
+      const validTabs: AdminTab[] = ["overview", "featured", "announcement", "ads", "maintenance", "cache", "settings", "security", "users", "reports"];
+      if (tab && validTabs.includes(tab)) {
+        return tab;
+      }
+    }
+    return "overview";
+  });
+  const [renderNow] = useState<number>(() => Date.now());
   const [isMobileDrawerOpen, setIsMobileDrawerOpen] = useState(false);
 
   // Reports Management state
@@ -632,26 +656,6 @@ export default function AdminDashboardPage() {
     }
   };
 
-  // Load config on mount
-  useEffect(() => {
-    fetchConfig();
-    checkApiHealth();
-    fetchUsers();
-    fetchReports();
-    fetchAutoRepairConfig();
-    fetchSystemNotifs();
-    fetchAdsAnalytics();
-
-    if (typeof window !== "undefined") {
-      const params = new URLSearchParams(window.location.search);
-      const tab = params.get("tab");
-      const validTabs = ["overview", "featured", "announcement", "ads", "maintenance", "cache", "settings", "security", "users", "reports"];
-      if (tab && validTabs.includes(tab)) {
-        setActiveTab(tab as any);
-      }
-    }
-  }, []);
-
   const fetchAdsAnalytics = async () => {
     setIsLoadingAdsAnalytics(true);
     try {
@@ -719,13 +723,13 @@ export default function AdminDashboardPage() {
 
   const checkApiHealth = async () => {
     setIsCheckingPing(true);
-    const start = Date.now();
+    const start = performance.now();
     try {
       const res = await fetch("https://phimapi.com/danh-sach/phim-moi-cap-nhat-v2?page=1&limit=1", {
         cache: "no-store",
       });
       if (res.ok) {
-        setApiPing(Date.now() - start);
+        setApiPing(Math.round(performance.now() - start));
       } else {
         setApiPing(-1);
       }
@@ -735,6 +739,18 @@ export default function AdminDashboardPage() {
       setIsCheckingPing(false);
     }
   };
+
+  // Load dashboard data on mount
+  useEffect(() => {
+    fetchConfig();
+    checkApiHealth();
+    fetchUsers();
+    fetchReports();
+    fetchAutoRepairConfig();
+    fetchSystemNotifs();
+    fetchAdsAnalytics();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleToggleAdOption = async (
     key: keyof NonNullable<SiteConfig["ads"]>,
@@ -792,9 +808,9 @@ export default function AdminDashboardPage() {
         headers: { "Cache-Control": "no-cache" },
       });
       toast.success("Đã đăng xuất thành công!");
-      window.location.href = "/";
+      window.location.assign(`${window.location.origin}/`);
     } catch {
-      window.location.href = "/";
+      window.location.assign(`${window.location.origin}/`);
     }
   };
 
@@ -838,11 +854,11 @@ export default function AdminDashboardPage() {
     handleSaveConfig(updated);
   };
 
-  // Cache & Cron Auto-Update Trigger
+  // Cache & Cron Auto-Update Trigger (uses authenticated Admin session cookie)
   const handleTriggerSync = async () => {
     setIsSyncing(true);
     try {
-      const res = await fetch("/api/cron/auto-update?token=hiphim_secret_2026");
+      const res = await fetch("/api/cron/auto-update", { method: "POST" });
       const data = await res.json();
       if (data.success) {
         setSyncResult(data);
@@ -910,13 +926,13 @@ export default function AdminDashboardPage() {
   const verifiedUsersCount = usersList.filter((u) => u.isVerified).length;
   const active24hUsers = usersList.filter((u) => {
     const ms = u.lastActiveAt ? new Date(u.lastActiveAt).getTime() : 0;
-    return ms > 0 && Date.now() - ms < 24 * 3600 * 1000;
+    return ms > 0 && renderNow - ms < 24 * 3600 * 1000;
   });
   const active24hCount = active24hUsers.length;
   const watchingUsers = usersList.filter((u) => Boolean(u.currentWatching));
   const watchingCount = watchingUsers.length;
   const bannedUsersCount = usersList.filter(
-    (u) => Boolean(u.isLocked || (u.bannedUntil && u.bannedUntil > Date.now()))
+    (u) => Boolean(u.isLocked || (u.bannedUntil && u.bannedUntil > renderNow))
   ).length;
   const totalWatchHistory = usersList.reduce((acc, u) => acc + (u.historyCount || 0), 0);
   const totalFavorites = usersList.reduce((acc, u) => acc + (u.favoriteCount || 0), 0);
@@ -1956,8 +1972,8 @@ export default function AdminDashboardPage() {
                       <Link href="/maintenance" target="_blank" className="hover:text-white underline">
                         Xem thử trang bảo trì
                       </Link>
-                      <Link href="/?bypass=hiphim_secret_2026" target="_blank" className="hover:text-brand-green underline">
-                        Link vượt rào (Bypass)
+                      <Link href="/" target="_blank" className="hover:text-brand-green underline">
+                        Mở trang chủ (Admin tự vượt bảo trì)
                       </Link>
                     </div>
                   </div>
@@ -2519,849 +2535,61 @@ export default function AdminDashboardPage() {
           {/* TAB: QUẢN LÝ QUẢNG CÁO & KHIÊN CHE VIDEO */}
           {/* ======================================================== */}
           {activeTab === "ads" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-xl font-extrabold text-white flex items-center gap-2">
-                  <DollarSign className="w-6 h-6 text-brand-green" />
-                  Quản Lý Hệ Thống Quảng Cáo & Khiên Che Video
-                </h2>
-                <p className="text-xs text-white/50 mt-1">
-                  Cấu hình toàn diện hệ thống: Popup, Catfish, Video TVC và Khiên che quảng cáo bài bạc từ nguồn phát gốc. Các nút bật/tắt sẽ tự động lưu và áp dụng ngay lập tức.
-                </p>
-              </div>
-
-              {/* BẢNG THỐNG KÊ HIỆU QUẢ QUẢNG CÁO (ADS ANALYTICS & CTR) */}
-              <div className="p-5 rounded-2xl bg-gradient-to-br from-white/[0.04] to-black/60 border border-white/10 shadow-xl space-y-4">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-3">
-                  <div>
-                    <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                      <Activity className="w-4 h-4 text-emerald-400" />
-                      Thống Kê Lượt Xem & Click Quảng Cáo (Ads Analytics & CTR)
-                    </h3>
-                    <p className="text-[11px] text-white/50 mt-0.5">
-                      Theo dõi hiệu quả chuyển đổi và tương tác thực tế của khán giả với từng vị trí quảng cáo
-                    </p>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={fetchAdsAnalytics}
-                    disabled={isLoadingAdsAnalytics}
-                    className="px-3 py-1 rounded-lg bg-white/5 hover:bg-white/10 text-white/80 hover:text-white border border-white/10 text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto cursor-pointer transition-colors"
-                  >
-                    <RefreshCw className={`w-3.5 h-3.5 ${isLoadingAdsAnalytics ? "animate-spin" : ""}`} />
-                    <span>Làm mới số liệu</span>
-                  </button>
-                </div>
-
-                {/* 3 Metric Cards: Hôm nay, 7 ngày, Toàn thời gian */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <div className="p-4 rounded-xl bg-black/40 border border-white/10 space-y-1">
-                    <span className="text-[11px] text-white/50 block font-medium">Hôm Nay</span>
-                    <div className="flex items-baseline justify-between">
-                      <div className="text-lg font-black text-white font-mono">
-                        {(adsAnalytics?.today?.impressions || 0).toLocaleString()} <span className="text-xs font-normal text-white/40">views</span>
-                      </div>
-                      <span className="text-xs font-bold text-emerald-400 font-mono">
-                        {adsAnalytics?.today?.clicks || 0} clicks
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-white/60 pt-1 border-t border-white/5">
-                      <span>CTR Chuyển đổi:</span>
-                      <span className="font-bold text-amber-400 font-mono">{adsAnalytics?.today?.ctr || 0}%</span>
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-black/40 border border-white/10 space-y-1">
-                    <span className="text-[11px] text-white/50 block font-medium">7 Ngày Qua</span>
-                    <div className="flex items-baseline justify-between">
-                      <div className="text-lg font-black text-white font-mono">
-                        {(adsAnalytics?.last7Days?.impressions || 0).toLocaleString()} <span className="text-xs font-normal text-white/40">views</span>
-                      </div>
-                      <span className="text-xs font-bold text-emerald-400 font-mono">
-                        {adsAnalytics?.last7Days?.clicks || 0} clicks
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-white/60 pt-1 border-t border-white/5">
-                      <span>CTR Chuyển đổi:</span>
-                      <span className="font-bold text-amber-400 font-mono">{adsAnalytics?.last7Days?.ctr || 0}%</span>
-                    </div>
-                  </div>
-
-                  <div className="p-4 rounded-xl bg-black/40 border border-white/10 space-y-1">
-                    <span className="text-[11px] text-white/50 block font-medium">Toàn Thời Gian</span>
-                    <div className="flex items-baseline justify-between">
-                      <div className="text-lg font-black text-white font-mono">
-                        {(adsAnalytics?.allTime?.impressions || 0).toLocaleString()} <span className="text-xs font-normal text-white/40">views</span>
-                      </div>
-                      <span className="text-xs font-bold text-emerald-400 font-mono">
-                        {adsAnalytics?.allTime?.clicks || 0} clicks
-                      </span>
-                    </div>
-                    <div className="flex items-center justify-between text-[11px] text-white/60 pt-1 border-t border-white/5">
-                      <span>CTR Trung bình:</span>
-                      <span className="font-bold text-amber-400 font-mono">{adsAnalytics?.allTime?.ctr || 0}%</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Chi tiết từng vị trí quảng cáo */}
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-amber-400/20 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-amber-400 block tracking-wider">1. Popup Giữa Màn Hình</span>
-                      <span className="text-xs font-extrabold text-white font-mono mt-0.5 block">
-                        {(adsAnalytics?.placements?.popup?.impressions || 0).toLocaleString()} views / {adsAnalytics?.placements?.popup?.clicks || 0} clicks
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] text-white/40 block">CTR</span>
-                      <span className="text-xs font-black text-amber-400 font-mono">{adsAnalytics?.placements?.popup?.ctr || 0}%</span>
-                    </div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-emerald-400/20 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-emerald-400 block tracking-wider">2. Catfish Chân Trang</span>
-                      <span className="text-xs font-extrabold text-white font-mono mt-0.5 block">
-                        {(adsAnalytics?.placements?.catfish?.impressions || 0).toLocaleString()} views / {adsAnalytics?.placements?.catfish?.clicks || 0} clicks
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] text-white/40 block">CTR</span>
-                      <span className="text-xs font-black text-emerald-400 font-mono">{adsAnalytics?.placements?.catfish?.ctr || 0}%</span>
-                    </div>
-                  </div>
-
-                  <div className="p-3 rounded-xl bg-white/[0.02] border border-rose-400/20 flex items-center justify-between">
-                    <div>
-                      <span className="text-[10px] uppercase font-bold text-rose-400 block tracking-wider">3. TVC Video Đầu Phim</span>
-                      <span className="text-xs font-extrabold text-white font-mono mt-0.5 block">
-                        {(adsAnalytics?.placements?.tvc?.impressions || 0).toLocaleString()} views / {adsAnalytics?.placements?.tvc?.clicks || 0} clicks
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="text-[10px] text-white/40 block">CTR</span>
-                      <span className="text-xs font-black text-rose-400 font-mono">{adsAnalytics?.placements?.tvc?.ctr || 0}%</span>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Master Toggle: Kích hoạt toàn bộ quảng cáo */}
-              <div className="flex items-center justify-between p-5 rounded-2xl bg-white/[0.03] border border-white/10 backdrop-blur-xl shadow-lg">
-                <div className="space-y-0.5">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-bold text-white block">Kích hoạt Hệ Thống Quảng Cáo</span>
-                    <span className={`text-[10px] font-extrabold px-2 py-0.5 rounded-full border ${
-                      config?.ads?.enabled === true
-                        ? "bg-emerald-500/10 text-emerald-400 border-emerald-500/20"
-                        : "bg-red-500/10 text-red-400 border-red-500/20"
-                    }`}>
-                      {config?.ads?.enabled === true ? "ĐANG BẬT" : "ĐÃ TẮT TOÀN BỘ"}
-                    </span>
-                  </div>
-                  <span className="text-xs text-white/40 block">
-                    Bật hoặc tắt toàn bộ quảng cáo trên website (Popup, Catfish, TVC). Khi tắt, website hoàn toàn sạch quảng cáo tài trợ.
-                  </span>
-                </div>
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={Boolean(config?.ads?.enabled)}
-                    onChange={(e) => handleToggleAdOption("enabled", e.target.checked, "Hệ Thống Quảng Cáo")}
-                    className="sr-only peer"
-                  />
-                  <div className="w-11 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-brand-green" />
-                </label>
-              </div>
-
-              {/* Link trỏ đích chung (Target URL) */}
-              <div className="space-y-2 p-5 rounded-2xl bg-white/[0.02] border border-white/10">
-                <label className="text-xs font-bold text-white/80 block uppercase tracking-wider">
-                  Đường Dẫn Đích Khi Nhấp Quảng Cáo (Target URL)
-                </label>
-                <p className="text-[11px] text-white/40">
-                  Khi người dùng bấm vào banner Popup hoặc Catfish, liên kết này sẽ được mở ở tab mới.
-                </p>
-                <div className="flex gap-2">
-                  <input
-                    type="text"
-                    value={config?.ads?.targetUrl || ""}
-                    onChange={(e) => {
-                      if (!config) return;
-                      const updated = {
-                        ...config,
-                        ads: {
-                          ...(config.ads || {}),
-                          targetUrl: e.target.value,
-                        },
-                      };
-                      setConfig(updated);
-                    }}
-                    placeholder="https://..."
-                    className="flex-1 bg-black/60 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-brand-green font-mono"
-                  />
-                  {config?.ads?.targetUrl && (
-                    <a
-                      href={config.ads.targetUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="px-3 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/70 hover:text-white border border-white/10 flex items-center gap-1.5 text-xs font-semibold cursor-pointer"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5" />
-                      <span>Thử Link</span>
-                    </a>
-                  )}
-                </div>
-              </div>
-
-              {/* 5 Cards: Popup, Catfish, TVC, Ad Shield, Disclaimer */}
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 sm:gap-6">
-                {/* 1. POPUP */}
-                <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/10 space-y-4 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold uppercase tracking-wider text-amber-400 block">1. Popup</span>
-                        <h4 className="text-sm font-bold text-white">Giữa Màn Hình</h4>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(config?.ads?.showPopup)}
-                          onChange={(e) => handleToggleAdOption("showPopup", e.target.checked, "Popup Giữa Màn Hình")}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-amber-400" />
-                      </label>
-                    </div>
-                    <p className="text-[11px] text-white/40 leading-relaxed">
-                      Modal popup nổi lên giữa màn hình khi người dùng truy cập web, có nền mờ và nút tắt tròn X. Tự động lưu khi gạt nút.
-                    </p>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-white/60 block">Đường dẫn ảnh</label>
-                      <input
-                        type="text"
-                        value={config?.ads?.popupImage || ""}
-                        onChange={(e) => {
-                          if (!config) return;
-                          const updated = {
-                            ...config,
-                            ads: {
-                              ...(config.ads || {}),
-                              popupImage: e.target.value,
-                            },
-                          };
-                          setConfig(updated);
-                        }}
-                        placeholder="/ads/popup.jpg"
-                        className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-brand-green font-mono"
-                      />
-                    </div>
-                  </div>
-                  {config?.ads?.popupImage && (
-                    <div className="pt-2 border-t border-white/5">
-                      <span className="text-[10px] text-white/40 block mb-1.5 font-bold">Xem trước:</span>
-                      <div className="rounded-xl overflow-hidden border border-white/15 bg-black/40 p-1 max-h-[160px] flex items-center justify-center">
-                        <img
-                          src={config.ads.popupImage}
-                          alt="Popup preview"
-                          className="max-h-[150px] w-auto object-contain rounded-lg"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 2. CATFISH */}
-                <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/10 space-y-4 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 block">2. Catfish</span>
-                        <h4 className="text-sm font-bold text-white">Chân Trang (Sticky Bottom)</h4>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(config?.ads?.showBottomBanner)}
-                          onChange={(e) => handleToggleAdOption("showBottomBanner", e.target.checked, "Catfish Chân Trang")}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-green" />
-                      </label>
-                    </div>
-                    <p className="text-[11px] text-white/40 leading-relaxed">
-                      Banner dính cố định ở đáy màn hình khi cuộn trang, có nút tắt QC x góc phải. Tự động lưu khi gạt nút.
-                    </p>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-white/60 block">Đường dẫn ảnh động / banner</label>
-                      <input
-                        type="text"
-                        value={config?.ads?.bottomBannerImage || ""}
-                        onChange={(e) => {
-                          if (!config) return;
-                          const updated = {
-                            ...config,
-                            ads: {
-                              ...(config.ads || {}),
-                              bottomBannerImage: e.target.value,
-                            },
-                          };
-                          setConfig(updated);
-                        }}
-                        placeholder="/ads/banner-bottom.gif"
-                        className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-brand-green font-mono"
-                      />
-                    </div>
-                  </div>
-                  {config?.ads?.bottomBannerImage && (
-                    <div className="pt-2 border-t border-white/5">
-                      <span className="text-[10px] text-white/40 block mb-1.5 font-bold">Xem trước:</span>
-                      <div className="rounded-xl overflow-hidden border border-white/15 bg-black/40 p-1 max-h-[160px] flex items-center justify-center">
-                        <img
-                          src={config.ads.bottomBannerImage}
-                          alt="Catfish preview"
-                          className="max-h-[85px] w-auto object-contain rounded-lg"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 3. TVC VIDEO ĐẦU TRÌNH PHÁT */}
-                <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/10 space-y-4 flex flex-col justify-between">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold uppercase tracking-wider text-rose-400 block">3. TVC Video</span>
-                        <h4 className="text-sm font-bold text-white">Đầu Trình Phát Video</h4>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(config?.ads?.tvcEnabled)}
-                          onChange={(e) => handleToggleAdOption("tvcEnabled", e.target.checked, "TVC Video")}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-rose-500" />
-                      </label>
-                    </div>
-                    <p className="text-[11px] text-white/40 leading-relaxed">
-                      Phát video TVC tài trợ trước khi vào phim chính, đếm ngược cho phép người dùng bỏ qua sau X giây.
-                    </p>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-white/60 block">Đường dẫn video TVC (.mp4)</label>
-                      <input
-                        type="text"
-                        value={config?.ads?.tvcVideoUrl || ""}
-                        onChange={(e) => {
-                          if (!config) return;
-                          const updated = {
-                            ...config,
-                            ads: {
-                              ...(config.ads || {}),
-                              tvcVideoUrl: e.target.value,
-                            },
-                          };
-                          setConfig(updated);
-                        }}
-                        placeholder="https://.../tvc.mp4"
-                        className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-brand-green font-mono"
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-white/60 block">Bỏ qua sau (giây)</label>
-                      <input
-                        type="number"
-                        min={0}
-                        max={60}
-                        value={config?.ads?.tvcSkipAfterSeconds ?? 5}
-                        onChange={(e) => {
-                          if (!config) return;
-                          const updated = {
-                            ...config,
-                            ads: {
-                              ...(config.ads || {}),
-                              tvcSkipAfterSeconds: Number(e.target.value),
-                            },
-                          };
-                          setConfig(updated);
-                        }}
-                        className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white placeholder:text-white/30 focus:outline-none focus:border-brand-green font-mono"
-                      />
-                    </div>
-                  </div>
-                  {config?.ads?.tvcVideoUrl && (
-                    <div className="pt-2 border-t border-white/5">
-                      <span className="text-[10px] text-white/40 block mb-1.5 font-bold">Xem trước TVC:</span>
-                      <div className="rounded-xl overflow-hidden border border-white/15 bg-black/40 p-1 max-h-[160px] flex items-center justify-center">
-                        <video
-                          src={config.ads.tvcVideoUrl}
-                          muted
-                          playsInline
-                          controls
-                          className="max-h-[120px] w-auto object-contain rounded-lg"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-
-                {/* 4. KHIÊN CHE QUẢNG CÁO NGUỒN PHÁT (AD SHIELD) */}
-                <div className="p-5 rounded-2xl bg-white/[0.02] border border-brand-green/20 space-y-4 flex flex-col justify-between shadow-[0_0_20px_rgba(34,197,94,0.05)]">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold uppercase tracking-wider text-brand-green flex items-center gap-1 block">
-                          <Shield className="w-3 h-3" />
-                          4. Khiên Che Video
-                        </span>
-                        <h4 className="text-sm font-bold text-white">Che QC Nguồn Phát (Ad Shield)</h4>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={config?.ads?.adShieldEnabled ?? false}
-                          onChange={(e) => handleToggleAdOption("adShieldEnabled", e.target.checked, "Khiên Che Quảng Cáo Video")}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-brand-green" />
-                      </label>
-                    </div>
-                    <p className="text-[11px] text-white/40 leading-relaxed">
-                      Tự động phát hiện và che dải banner/watermark cờ bạc mép trên của video phát từ nguồn gốc (như 9922.com). Không che khi hết quảng cáo. Tự động lưu khi gạt nút.
-                    </p>
-                    <div className="space-y-1">
-                      <label className="text-[10px] font-bold text-white/60 block">Chế độ che mặc định</label>
-                      <select
-                        value={config?.ads?.adShieldMode || "auto"}
-                        onChange={async (e) => {
-                          if (!config) return;
-                          const mode = e.target.value as "auto" | "always";
-                          const updated: SiteConfig = {
-                            ...config,
-                            ads: {
-                              ...(config.ads || {}),
-                              adShieldMode: mode,
-                            },
-                          };
-                          setConfig(updated);
-                          await handleSaveConfig(updated);
-                          toast.success(`Đã lưu chế độ khiên: ${mode === "auto" ? "Tự động nhận diện" : "Luôn che mép trên"}`);
-                        }}
-                        className="w-full bg-black/60 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-brand-green"
-                      >
-                        <option value="auto">Tự động (Chỉ che khi phát hiện quảng cáo)</option>
-                        <option value="always">Luôn che (Cố định dải mờ mép trên 17%)</option>
-                      </select>
-                    </div>
-                  </div>
-                  <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[11px]">
-                    <span className="text-white/40">Trạng thái:</span>
-                    <span className={`font-bold px-2 py-0.5 rounded-full text-[10px] ${
-                      config?.ads?.adShieldEnabled
-                        ? "bg-brand-green/20 text-brand-green border border-brand-green/30"
-                        : "bg-white/5 text-white/40 border border-white/10"
-                    }`}>
-                      {config?.ads?.adShieldEnabled ? "Đang Bật Che QC" : "Đang Tắt (Xem gốc)"}
-                    </span>
-                  </div>
-                </div>
-
-                {/* 5. LƯU Ý MIỄN TRỪ QUẢNG CÁO (DISCLAIMER) */}
-                <div className="p-5 rounded-2xl bg-white/[0.02] border border-cyan-500/20 space-y-4 flex flex-col justify-between shadow-[0_0_20px_rgba(6,182,212,0.05)]">
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div>
-                        <span className="text-xs font-bold uppercase tracking-wider text-cyan-400 flex items-center gap-1 block">
-                          <Info className="w-3 h-3" />
-                          5. Lưu Ý Miễn Trừ
-                        </span>
-                        <h4 className="text-sm font-bold text-white">Đầu Máy Chủ Phát (Trang Xem)</h4>
-                      </div>
-                      <label className="relative inline-flex items-center cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(config?.ads?.adDisclaimerEnabled)}
-                          onChange={(e) => handleToggleAdOption("adDisclaimerEnabled", e.target.checked, "Dòng Lưu Ý Miễn Trừ Quảng Cáo")}
-                          className="sr-only peer"
-                        />
-                        <div className="w-9 h-5 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-4 after:w-4 after:transition-all peer-checked:bg-cyan-500" />
-                      </label>
-                    </div>
-                    <p className="text-[11px] text-white/40 leading-relaxed">
-                      Hiển thị dòng chữ lưu ý minh bạch ở đầu danh sách máy chủ phát bên phải trang xem phim để người xem biết quảng cáo chèn từ nguồn thứ 3.
-                    </p>
-                    <div className="p-3 rounded-xl bg-black/40 border border-white/10 text-[11px] text-white/60 leading-relaxed italic text-justify">
-                      &quot;Lưu ý: Quảng cáo trong video được chèn từ nguồn thứ 3. Hi Phim không quản lý và không chịu trách nhiệm về nội dung quảng cáo. Đội ngũ đã cố gắng gỡ bỏ quảng cáo, nếu vẫn còn mong mọi người thông cảm.&quot;
-                    </div>
-                  </div>
-                  <div className="pt-2 border-t border-white/5 flex items-center justify-between text-[11px]">
-                    <span className="text-white/40">Trạng thái:</span>
-                    <span className={`font-bold px-2 py-0.5 rounded-full text-[10px] ${
-                      config?.ads?.adDisclaimerEnabled
-                        ? "bg-cyan-500/20 text-cyan-400 border border-cyan-500/30"
-                        : "bg-white/5 text-white/40 border border-white/10"
-                    }`}>
-                      {config?.ads?.adDisclaimerEnabled ? "Đang Hiện Lưu Ý" : "Đang Ẩn"}
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              {/* Nút lưu cấu hình */}
-              <div className="flex justify-end pt-4">
-                <button
-                  type="button"
-                  onClick={() => handleSaveConfig()}
-                  disabled={isSaving}
-                  className="px-6 py-3 rounded-2xl bg-brand-green hover:bg-brand-green-hover text-black font-extrabold text-xs flex items-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(32,214,107,0.4)] active:scale-95 transition-all disabled:opacity-50"
-                >
-                  <Save className={`w-4 h-4 ${isSaving ? "animate-spin" : ""}`} />
-                  <span>{isSaving ? "Đang lưu..." : "Lưu Cấu Hình Quảng Cáo"}</span>
-                </button>
-              </div>
-            </div>
+            <AdminAdsTab
+              config={config}
+              setConfig={setConfig}
+              adsAnalytics={adsAnalytics}
+              isLoadingAdsAnalytics={isLoadingAdsAnalytics}
+              isSaving={isSaving}
+              onFetchAdsAnalytics={fetchAdsAnalytics}
+              onToggleAdOption={handleToggleAdOption}
+              onSaveConfig={handleSaveConfig}
+            />
           )}
 
           {/* ======================================================== */}
           {/* TAB 4: CHẾ ĐỘ BẢO TRÌ (MAINTENANCE CONTROL) */}
           {/* ======================================================== */}
           {activeTab === "maintenance" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-xl font-extrabold text-white">Quản Lý Chế Độ Bảo Trì</h2>
-                <p className="text-xs text-white/50">
-                  Khi kích hoạt, toàn bộ người dùng sẽ được chuyển hướng sang trang bảo trì chuyên nghiệp với mã HTTP 503 (chuẩn SEO an toàn).
-                </p>
-              </div>
-
-              {/* Maintenance Toggle Card */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 sm:p-6 rounded-3xl bg-[#0D1510]/80 border border-white/10 backdrop-blur-xl shadow-[0_8px_30px_rgba(0,0,0,0.5)]">
-                <div className="space-y-1.5 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-base font-extrabold text-white">Chế độ Bảo Trì Toàn Trang</span>
-                    {config.maintenance.enabled ? (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-black bg-amber-500/20 text-amber-300 border border-amber-500/40 animate-pulse flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                        ĐANG KÍCH HOẠT
-                      </span>
-                    ) : (
-                      <span className="px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/15 text-emerald-400 border border-emerald-500/30 flex items-center gap-1">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                        ĐANG TẮT (WEB HOẠT ĐỘNG)
-                      </span>
-                    )}
-                  </div>
-                  <p className="text-xs text-white/60 leading-relaxed max-w-xl">
-                    Khi BẬT: Toàn bộ khán giả truy cập website sẽ được chuyển hướng trực tiếp sang trang <code className="text-emerald-400 font-mono">/maintenance</code>. Quản trị viên vẫn truy cập được bình thường.
-                  </p>
-                </div>
-
-                <div className="flex items-center gap-3 shrink-0">
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const newEnabled = !config.maintenance.enabled;
-                      const updated = {
-                        ...config,
-                        maintenance: { ...config.maintenance, enabled: newEnabled },
-                      };
-                      setConfig(updated);
-                      await handleSaveConfig(updated);
-                      if (newEnabled) {
-                        toast.success("Đã BẬT bảo trì hệ thống! Toàn bộ khách truy cập sẽ được chuyển sang /maintenance.");
-                      } else {
-                        toast.success("Đã TẮT bảo trì! Website đã mở lại hoạt động bình thường.");
-                      }
-                    }}
-                    className={`px-4 py-2.5 rounded-2xl text-xs font-black transition-all cursor-pointer shadow-lg active:scale-95 flex items-center gap-2 ${
-                      config.maintenance.enabled
-                        ? "bg-amber-400 hover:bg-amber-300 text-black shadow-amber-400/20"
-                        : "bg-emerald-500 hover:bg-emerald-400 text-black shadow-emerald-500/20"
-                    }`}
-                  >
-                    <Wrench className="w-3.5 h-3.5" />
-                    <span>{config.maintenance.enabled ? "TẮT BẢO TRÌ NGAY" : "BẬT BẢO TRÌ NGAY"}</span>
-                  </button>
-
-                  <label className="relative inline-flex items-center cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={config.maintenance.enabled}
-                      onChange={async (e) => {
-                        const newEnabled = e.target.checked;
-                        const updated = {
-                          ...config,
-                          maintenance: { ...config.maintenance, enabled: newEnabled },
-                        };
-                        setConfig(updated);
-                        await handleSaveConfig(updated);
-                        if (newEnabled) {
-                          toast.success("Đã BẬT bảo trì hệ thống!");
-                        } else {
-                          toast.success("Đã TẮT bảo trì! Website đã mở lại hoạt động bình thường.");
-                        }
-                      }}
-                      className="sr-only peer"
-                    />
-                    <div className="w-12 h-6 bg-white/20 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-5 after:w-5 after:transition-all peer-checked:bg-amber-500" />
-                  </label>
-                </div>
-              </div>
-
-              {/* Maintenance Reason */}
-              <div className="space-y-2">
-                <label className="text-xs font-bold text-white/80 block">Thông điệp bảo trì hiển thị với khán giả</label>
-                <textarea
-                  rows={3}
-                  value={config.maintenance.reason}
-                  onChange={(e) =>
-                    setConfig({
-                      ...config,
-                      maintenance: { ...config.maintenance, reason: e.target.value },
-                    })
-                  }
-                  placeholder="Hi Phim đang tiến hành nâng cấp cụm máy chủ và tối ưu hóa hệ thống..."
-                  className="w-full bg-[#080E0B] border border-white/15 focus:border-emerald-500 rounded-2xl p-4 text-xs text-white placeholder:text-white/30 focus:outline-none transition-colors"
-                />
-              </div>
-
-              {/* Quick Links */}
-              <div className="pt-2 border-t border-white/10 flex items-center justify-between flex-wrap gap-2 text-xs">
-                <Link
-                  href="/maintenance"
-                  target="_blank"
-                  className="inline-flex items-center gap-1.5 font-bold text-emerald-400 hover:text-emerald-300 hover:underline"
-                >
-                  <ExternalLink className="w-3.5 h-3.5" />
-                  <span>Xem giao diện trang bảo trì (/maintenance)</span>
-                </Link>
-                <span className="text-white/40">
-                  Trạng thái hiện tại: <strong className={config.maintenance.enabled ? "text-amber-400" : "text-emerald-400"}>{config.maintenance.enabled ? "Đang Khóa Web" : "Mở Bình Thường"}</strong>
-                </span>
-              </div>
-            </div>
+            <AdminMaintenanceTab
+              config={config}
+              setConfig={setConfig}
+              onSaveConfig={handleSaveConfig}
+            />
           )}
 
           {/* ======================================================== */}
           {/* TAB 5: CACHE & CRON SYNC */}
           {/* ======================================================== */}
           {activeTab === "cache" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-xl font-extrabold text-white">Quản Lý Bộ Nhớ Đệm & Cập Nhật Tự Động</h2>
-                <p className="text-xs text-white/50">
-                  Làm mới bộ nhớ đệm tĩnh Next.js ISR và mồi dữ liệu phim mới nhất vào RAM.
-                </p>
-              </div>
-
-              {/* Sync Trigger Card */}
-              <div className="p-6 rounded-2xl bg-white/[0.02] border border-white/10 space-y-4">
-                <div className="flex items-center justify-between flex-wrap gap-4">
-                  <div className="space-y-1">
-                    <h3 className="text-sm font-extrabold text-white">Kích Hoạt Làm Mới Cache Tức Thì</h3>
-                    <p className="text-xs text-white/50">
-                      Hệ thống sẽ làm mới cache của Trang chủ, Trang Phim mới và danh mục, đồng thời nạp trước phim mới từ nguồn.
-                    </p>
-                  </div>
-
-                  <button
-                    onClick={handleTriggerSync}
-                    disabled={isSyncing}
-                    className="flex items-center gap-2 px-6 py-3 rounded-xl bg-brand-green hover:bg-brand-green-hover text-black font-black text-xs shadow-[0_0_20px_rgba(34,197,94,0.3)] transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-                  >
-                    <RefreshCw className={`w-4 h-4 ${isSyncing ? "animate-spin" : ""}`} />
-                    <span>{isSyncing ? "Đang đồng bộ..." : "Xóa & Làm Mới Cache Ngay"}</span>
-                  </button>
-                </div>
-
-                {/* Sync Result Output */}
-                {syncResult && (
-                  <div className="p-4 rounded-xl bg-black/60 border border-white/10 text-xs font-mono space-y-2 animate-in fade-in">
-                    <div className="flex items-center gap-2 text-brand-green font-bold">
-                      <CheckCircle2 className="w-4 h-4" />
-                      <span>{syncResult.message}</span>
-                    </div>
-                    <p className="text-white/60">Thời gian thực thi: {syncResult.executionTimeMs}ms</p>
-                    <p className="text-white/60">Số phim mới tìm thấy: {syncResult.freshMoviesFound}</p>
-                    <p className="text-white/60">Các trang đã revalidate: {syncResult.revalidatedPaths?.join(", ")}</p>
-                  </div>
-                )}
-              </div>
-
-              {/* Cron Schedule Guide */}
-              <div className="p-5 rounded-2xl bg-white/[0.02] border border-white/5 space-y-2">
-                <div className="flex items-center gap-2 text-xs font-extrabold text-white/70">
-                  <Clock className="w-4 h-4 text-brand-green" />
-                  <span>Lịch trình tự động qua Vercel Cron</span>
-                </div>
-                <p className="text-xs text-white/50 leading-relaxed">
-                  Hệ thống đã cấu hình sẵn tệp <code className="text-brand-green">vercel.json</code> tự động kích hoạt mỗi 15 phút một lần để luôn bảo đảm website của bạn luôn cập nhật tập phim mới nhất mà không cần thao tác thủ công.
-                </p>
-              </div>
-            </div>
+            <AdminCacheTab
+              isSyncing={isSyncing}
+              syncResult={syncResult}
+              onTriggerSync={handleTriggerSync}
+            />
           )}
 
           {/* ======================================================== */}
           {/* TAB 6: CẤU HÌNH SEO & CHUNG (GENERAL SETTINGS) */}
           {/* ======================================================== */}
           {activeTab === "settings" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-xl font-extrabold text-white">Cấu Hình Chung & SEO</h2>
-                <p className="text-xs text-white/50">Cài đặt thông tin thương hiệu, mạng xã hội và trình phát video.</p>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                {/* Site Name */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-white/80 block">Tên website</label>
-                  <input
-                    type="text"
-                    value={config.siteName}
-                    onChange={(e) => setConfig({ ...config, siteName: e.target.value })}
-                    className="w-full bg-black/60 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-green"
-                  />
-                </div>
-
-                {/* Telegram Contact */}
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-white/80 block">Kênh Telegram hỗ trợ</label>
-                  <input
-                    type="text"
-                    value={config.contactTelegram || ""}
-                    onChange={(e) => setConfig({ ...config, contactTelegram: e.target.value })}
-                    placeholder="https://t.me/..."
-                    className="w-full bg-black/60 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-green"
-                  />
-                </div>
-              </div>
-
-              {/* Site Description */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-white/80 block">Mô tả SEO (Meta Description)</label>
-                <textarea
-                  rows={2}
-                  value={config.siteDescription}
-                  onChange={(e) => setConfig({ ...config, siteDescription: e.target.value })}
-                  className="w-full bg-black/60 border border-white/15 rounded-xl p-3 text-xs text-white focus:outline-none focus:border-brand-green"
-                />
-              </div>
-
-              {/* Footer Text */}
-              <div className="space-y-1.5">
-                <label className="text-xs font-bold text-white/80 block">Dòng chữ chân trang (Footer Text)</label>
-                <input
-                  type="text"
-                  value={config.customFooterText || ""}
-                  onChange={(e) => setConfig({ ...config, customFooterText: e.target.value })}
-                  className="w-full bg-black/60 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-green"
-                />
-              </div>
-
-              {/* Video Player Settings */}
-              <div className="pt-4 border-t border-white/10 space-y-4">
-                <h3 className="text-sm font-extrabold text-white flex items-center gap-2">
-                  <Play className="w-4 h-4 text-brand-green" />
-                  <span>Cài đặt Trình Phát Video Mặc Định</span>
-                </h3>
-
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                  <div className="space-y-1.5">
-                    <label className="text-xs font-bold text-white/80 block">Chế độ phát mặc định</label>
-                    <select
-                      value={config.player.defaultMode}
-                      onChange={(e) =>
-                        setConfig({
-                          ...config,
-                          player: { ...config.player, defaultMode: e.target.value as "m3u8" | "embed" },
-                        })
-                      }
-                      className="w-full bg-black/60 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-green"
-                    >
-                      <option value="m3u8">Trình phát HLS M3U8 (Tùy biến cao cấp, 60fps)</option>
-                      <option value="embed">Trình phát Embed (Nhúng trực tiếp từ server)</option>
-                    </select>
-                  </div>
-
-                  <div className="flex items-center justify-between p-3 rounded-xl bg-black/40 border border-white/10">
-                    <span className="text-xs font-bold text-white">Tự động phát khi tải trang</span>
-                    <input
-                      type="checkbox"
-                      checked={config.player.autoplay}
-                      onChange={(e) =>
-                        setConfig({
-                          ...config,
-                          player: { ...config.player, autoplay: e.target.checked },
-                        })
-                      }
-                      className="w-4 h-4 accent-brand-green cursor-pointer"
-                    />
-                  </div>
-                </div>
-              </div>
-            </div>
+            <AdminSettingsTab config={config} setConfig={setConfig} />
           )}
 
           {/* ======================================================== */}
           {/* TAB 7: BẢO MẬT & ĐỔI MẬT KHẨU (SECURITY) */}
           {/* ======================================================== */}
           {activeTab === "security" && (
-            <div className="space-y-6">
-              <div>
-                <h2 className="text-xl font-extrabold text-white">Bảo Mật Tài Khoản Quản Trị</h2>
-                <p className="text-xs text-white/50">Thay đổi mật khẩu đăng nhập của tài khoản admin.</p>
-              </div>
-
-              <form onSubmit={handleChangePassword} className="max-w-md space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-white/80 block">Mật khẩu hiện tại</label>
-                  <input
-                    type="password"
-                    value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
-                    placeholder="Nhập mật khẩu cũ..."
-                    required
-                    className="w-full bg-black/60 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-green"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-white/80 block">Mật khẩu mới</label>
-                  <input
-                    type="password"
-                    value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
-                    placeholder="Nhập mật khẩu mới (ít nhất 6 ký tự)..."
-                    required
-                    className="w-full bg-black/60 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-green"
-                  />
-                </div>
-
-                <div className="space-y-1.5">
-                  <label className="text-xs font-bold text-white/80 block">Xác nhận mật khẩu mới</label>
-                  <input
-                    type="password"
-                    value={confirmPassword}
-                    onChange={(e) => setConfirmPassword(e.target.value)}
-                    placeholder="Nhập lại mật khẩu mới..."
-                    required
-                    className="w-full bg-black/60 border border-white/15 rounded-xl px-4 py-2.5 text-xs text-white focus:outline-none focus:border-brand-green"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={isChangingPassword}
-                  className="px-6 py-3 rounded-xl bg-brand-green hover:bg-brand-green-hover text-black font-black text-xs flex items-center gap-2 shadow-[0_0_20px_rgba(34,197,94,0.3)] transition-all active:scale-95 disabled:opacity-50 cursor-pointer"
-                >
-                  <Lock className="w-4 h-4" />
-                  <span>{isChangingPassword ? "Đang xử lý..." : "Cập Nhật Mật Khẩu"}</span>
-                </button>
-              </form>
-            </div>
+            <AdminSecurityTab
+              currentPassword={currentPassword}
+              newPassword={newPassword}
+              confirmPassword={confirmPassword}
+              isChangingPassword={isChangingPassword}
+              setCurrentPassword={setCurrentPassword}
+              setNewPassword={setNewPassword}
+              setConfirmPassword={setConfirmPassword}
+              onChangePassword={handleChangePassword}
+            />
           )}
 
           {/* ======================================================== */}
@@ -4457,359 +3685,31 @@ export default function AdminDashboardPage() {
           {/* ======================================================== */}
           {/* TAB 9: QUẢN LÝ BÁO LỖI PHIM & LINK HỎNG                  */}
           {/* ======================================================== */}
-          {activeTab === "reports" && (() => {
-            const filteredReports = reportsList.filter((r) => {
-              if (reportFilter === "all") return true;
-              return r.status === reportFilter;
-            });
-            const pendingCount = reportsList.filter((r) => r.status === "pending").length;
-            const resolvedCount = reportsList.filter((r) => r.status === "resolved").length;
-
-            return (
-              <div className="space-y-6">
-                {/* Header Card */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-4 sm:p-5 rounded-xl bg-[#11161A] border border-white/[0.08]">
-                  <div className="flex items-center gap-3">
-                    <div className="w-9 h-9 rounded-lg bg-amber-500/10 border border-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-                      <AlertTriangle className="w-4 h-4" />
-                    </div>
-                    <div>
-                      <h2 className="text-base font-bold text-white">Quản Lý Báo Lỗi Phim</h2>
-                      <p className="text-xs text-zinc-400">
-                        Theo dõi và xử lý các sự cố đường truyền, mất tiếng, sai tập do khán giả báo cáo
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-2 self-start sm:self-auto flex-wrap">
-                    {/* Master Auto-Repair Button */}
-                    <button
-                      type="button"
-                      onClick={handleRunAutoRepair}
-                      disabled={isAutoRepairing || pendingCount === 0}
-                      className="px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-emerald-500/25 via-brand-green/30 to-amber-500/25 hover:from-emerald-500/35 hover:to-amber-500/35 text-white border border-brand-green/50 hover:border-brand-green text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-[0_0_15px_rgba(32,214,107,0.25)] active:scale-95 disabled:opacity-50"
-                      title="Tự động kiểm tra nguồn dự phòng và sửa toàn bộ các báo cáo phim đang chờ xử lý"
-                    >
-                      <Zap className={`w-3.5 h-3.5 text-amber-300 ${isAutoRepairing ? "animate-spin" : ""}`} />
-                      <span>{isAutoRepairing ? "Đang tự động sửa..." : "⚡ Tự Động Sửa Tất Cả"}</span>
-                    </button>
-
-                    {/* Auto-Repair Settings Toggle */}
-                    <button
-                      type="button"
-                      onClick={() => setShowAutoRepairCard(!showAutoRepairCard)}
-                      className={`px-3 py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1.5 cursor-pointer transition-all active:scale-95 ${
-                        showAutoRepairCard
-                          ? "bg-amber-400/20 text-amber-300 border-amber-400/50 shadow-[0_0_12px_rgba(251,191,36,0.2)]"
-                          : "bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border-white/[0.08]"
-                      }`}
-                      title="Cấu hình chế độ tự động sửa & khôi phục luồng phát"
-                    >
-                      <SlidersHorizontal className="w-3.5 h-3.5 text-amber-400" />
-                      <span>Cấu Hình Tự Động Sửa</span>
-                    </button>
-
-                    {/* Quick Resolve All */}
-                    {pendingCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleResolveAllReports}
-                        disabled={isResolvingAll}
-                        className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-emerald-500/15 text-white/80 hover:text-emerald-300 border border-white/[0.08] hover:border-emerald-500/30 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-50"
-                        title="Đánh dấu tất cả báo cáo đang chờ xử lý thành Đã Sửa"
-                      >
-                        <CheckCheck className={`w-3.5 h-3.5 text-emerald-400 ${isResolvingAll ? "animate-spin" : ""}`} />
-                        <span>Đánh dấu tất cả đã sửa</span>
-                      </button>
-                    )}
-
-                    {/* Quick Clear Resolved */}
-                    {resolvedCount > 0 && (
-                      <button
-                        type="button"
-                        onClick={handleClearResolvedReports}
-                        disabled={isClearingResolved}
-                        className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-rose-500/15 text-white/80 hover:text-rose-300 border border-white/[0.08] hover:border-rose-500/30 text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-all disabled:opacity-50"
-                        title="Xóa toàn bộ các báo cáo đã hoàn thành sửa chữa"
-                      >
-                        <Trash2 className={`w-3.5 h-3.5 text-rose-400 ${isClearingResolved ? "animate-spin" : ""}`} />
-                        <span>Dọn dẹp đã sửa</span>
-                      </button>
-                    )}
-
-                    <button
-                      type="button"
-                      onClick={handleTriggerHealthCheck}
-                      disabled={isScanningHealth}
-                      className="px-3.5 py-1.5 rounded-lg bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-400 border border-emerald-500/30 text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-all shadow-sm active:scale-95 disabled:opacity-50"
-                      title="Tự động kiểm tra các server m3u8 và tự động đưa link hỏng vào danh sách báo lỗi"
-                    >
-                      <Activity className={`w-3.5 h-3.5 ${isScanningHealth ? "animate-spin text-amber-400" : ""}`} />
-                      <span>{isScanningHealth ? "Đang quét server..." : "🤖 Quét Tự Động Kiểm Tra Link"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={fetchReports}
-                      disabled={isLoadingReports}
-                      className="px-3 py-1.5 rounded-lg bg-white/[0.04] hover:bg-white/[0.08] text-zinc-300 hover:text-white border border-white/[0.08] text-xs font-medium flex items-center gap-1.5 cursor-pointer transition-colors"
-                    >
-                      <RefreshCw className={`w-3.5 h-3.5 ${isLoadingReports ? "animate-spin" : ""}`} />
-                      <span>Làm mới</span>
-                    </button>
-                  </div>
-                </div>
-
-                {/* Auto-Repair Configuration Panel Card */}
-                {showAutoRepairCard && (
-                  <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-emerald-950/40 via-[#0e1611] to-black border border-emerald-500/30 shadow-[0_8px_30px_rgba(0,0,0,0.5),0_0_20px_rgba(34,197,94,0.1)] space-y-4 animate-in fade-in zoom-in-95 duration-200">
-                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-3">
-                      <div className="flex items-center gap-2.5">
-                        <div className="w-8 h-8 rounded-xl bg-amber-400/15 border border-amber-400/30 flex items-center justify-center text-amber-400">
-                          <SlidersHorizontal className="w-4 h-4" />
-                        </div>
-                        <div>
-                          <h3 className="text-sm font-bold text-white flex items-center gap-2">
-                            <span>Cấu Hình Tự Động Sửa & Khôi Phục Luồng Phát</span>
-                            <span className="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 font-mono">
-                              Auto-Repair v2.0
-                            </span>
-                          </h3>
-                          <p className="text-xs text-white/50">
-                            Tự động tìm kiếm nguồn phát dự phòng (PhimAPI, NguonC, KKPhim) và khôi phục khi có sự cố
-                          </p>
-                        </div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={handleSaveAutoRepairConfig}
-                        disabled={isSavingAutoRepair}
-                        className="self-start sm:self-auto px-4 py-2 rounded-xl bg-brand-green hover:bg-brand-green-hover text-black font-bold text-xs flex items-center gap-2 shadow-[0_0_15px_rgba(32,214,107,0.3)] transition-all cursor-pointer active:scale-95 disabled:opacity-50"
-                      >
-                        <Save className={`w-3.5 h-3.5 ${isSavingAutoRepair ? "animate-spin" : ""}`} />
-                        <span>{isSavingAutoRepair ? "Đang lưu..." : "Lưu Cấu Hình"}</span>
-                      </button>
-                    </div>
-
-                    <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                      {/* Toggle 1: Auto Repair Enabled */}
-                      <div
-                        onClick={() => setAutoRepairConfig((prev) => ({ ...prev, enabled: !prev.enabled }))}
-                        className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 select-none ${
-                          autoRepairConfig.enabled
-                            ? "bg-emerald-500/10 border-emerald-500/40 shadow-[0_0_15px_rgba(34,197,94,0.1)]"
-                            : "bg-white/[0.02] border-white/10 opacity-70"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={autoRepairConfig.enabled}
-                          onChange={() => {}}
-                          className="mt-1 h-4 w-4 rounded accent-brand-green cursor-pointer shrink-0"
-                        />
-                        <div>
-                          <p className="text-xs font-bold text-white">Bật Chế Độ Tự Động Sửa</p>
-                          <p className="text-[11px] text-white/50 leading-relaxed mt-0.5">
-                            Hệ thống tự động kích hoạt dò tìm nguồn thay thế khi phát hiện lỗi link die hoặc khi người dùng báo sự cố.
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Toggle 2: Auto Resolve Reports */}
-                      <div
-                        onClick={() => setAutoRepairConfig((prev) => ({ ...prev, autoResolveReports: !prev.autoResolveReports }))}
-                        className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 select-none ${
-                          autoRepairConfig.autoResolveReports
-                            ? "bg-amber-500/10 border-amber-500/40 shadow-[0_0_15px_rgba(251,191,36,0.1)]"
-                            : "bg-white/[0.02] border-white/10 opacity-70"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={autoRepairConfig.autoResolveReports}
-                          onChange={() => {}}
-                          className="mt-1 h-4 w-4 rounded accent-amber-400 cursor-pointer shrink-0"
-                        />
-                        <div>
-                          <p className="text-xs font-bold text-white">Tự Động Đánh Dấu Đã Sửa</p>
-                          <p className="text-[11px] text-white/50 leading-relaxed mt-0.5">
-                            Khi đã xác minh có máy chủ dự phòng hoạt động, báo cáo được tự động chuyển thành &quot;Đã sửa&quot; mà không cần bấm thủ công.
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Toggle 3: Ignore Datacenter False Alarm */}
-                      <div
-                        onClick={() => setAutoRepairConfig((prev) => ({ ...prev, ignoreDatacenterFalseAlarm: !prev.ignoreDatacenterFalseAlarm }))}
-                        className={`p-3.5 rounded-xl border transition-all cursor-pointer flex items-start gap-3 select-none ${
-                          autoRepairConfig.ignoreDatacenterFalseAlarm
-                            ? "bg-sky-500/10 border-sky-500/40 shadow-[0_0_15px_rgba(56,189,248,0.1)]"
-                            : "bg-white/[0.02] border-white/10 opacity-70"
-                        }`}
-                      >
-                        <input
-                          type="checkbox"
-                          checked={autoRepairConfig.ignoreDatacenterFalseAlarm}
-                          onChange={() => {}}
-                          className="mt-1 h-4 w-4 rounded accent-sky-400 cursor-pointer shrink-0"
-                        />
-                        <div>
-                          <p className="text-xs font-bold text-white">Lọc Báo Động Ảo (Smart CDN Filter)</p>
-                          <p className="text-[11px] text-white/50 leading-relaxed mt-0.5">
-                            Tự động phân biệt trường hợp CDN chặn IP Datacenter Cloudflare nhưng người xem ở trình duyệt vẫn xem tốt để tránh báo lỗi nhầm.
-                          </p>
-                        </div>
-                      </div>
-                    </div>
-                  </div>
-                )}
-
-                {/* Filter Tabs */}
-                <div className="flex items-center gap-1.5">
-                  {[
-                    { id: "all", label: "Tất cả", count: reportsList.length },
-                    { id: "pending", label: "Chờ xử lý", count: pendingCount },
-                    { id: "resolved", label: "Đã sửa", count: resolvedCount },
-                  ].map((tab) => (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      onClick={() => setReportFilter(tab.id as any)}
-                      className={`px-3 py-1 rounded-md text-xs font-medium flex items-center gap-1.5 transition-colors cursor-pointer ${
-                        reportFilter === tab.id
-                          ? "bg-white/[0.08] text-white border border-white/[0.12]"
-                          : "text-zinc-400 hover:text-zinc-200 hover:bg-white/[0.03] border border-transparent"
-                      }`}
-                    >
-                      <span>{tab.label}</span>
-                      <span className={`text-[10px] px-1.5 py-0.2 rounded font-mono ${
-                        reportFilter === tab.id ? "bg-white/[0.08] text-zinc-300" : "bg-white/[0.04] text-zinc-500"
-                      }`}>
-                        {tab.count}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-
-                {/* Reports List */}
-                {filteredReports.length === 0 ? (
-                  <div className="p-10 text-center rounded-2xl bg-white/[0.02] border border-white/10">
-                    <CheckCircle2 className="w-10 h-10 text-brand-green mx-auto mb-2 opacity-80" />
-                    <p className="text-sm font-bold text-white">Tuyệt vời! Không có báo cáo lỗi nào trong mục này.</p>
-                    <p className="text-xs text-white/50 mt-1">Toàn bộ các tập phim đều đang phát ổn định.</p>
-                  </div>
-                ) : (
-                  <div className="space-y-2.5">
-                    {filteredReports.map((report) => {
-                      const isPending = report.status === "pending";
-                      return (
-                        <div
-                          key={report.id}
-                          className={`p-4 sm:p-5 rounded-2xl border transition-all ${
-                            isPending
-                              ? "bg-[#14100c] border-amber-500/25 shadow-[0_0_20px_rgba(245,158,11,0.05)]"
-                              : "bg-white/[0.02] border-white/10 opacity-75"
-                          }`}
-                        >
-                          <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                            {/* Left: Movie & Issue Info */}
-                            <div className="space-y-1.5 min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className={`text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider ${
-                                  isPending
-                                    ? "bg-amber-500/20 text-amber-300 border border-amber-500/30"
-                                    : "bg-brand-green/20 text-brand-green border border-brand-green/30"
-                                }`}>
-                                  {isPending ? "Chờ xử lý" : "Đã khắc phục"}
-                                </span>
-
-                                <span className="text-xs font-mono text-white/40">
-                                  {formatRelativeTime(report.createdAt)}
-                                </span>
-
-                                {report.serverName && (
-                                  <span className="text-[11px] text-white/60 bg-white/5 px-2 py-0.5 rounded border border-white/10">
-                                    Máy chủ: {report.serverName}
-                                  </span>
-                                )}
-                              </div>
-
-                              <div className="flex items-center gap-2">
-                                <h4 className="text-sm sm:text-base font-bold text-white truncate">
-                                  {report.movieName}
-                                </h4>
-                                {report.episodeName && (
-                                  <span className="text-xs font-bold text-brand-green bg-brand-green/10 px-2 py-0.5 rounded-md border border-brand-green/20 shrink-0">
-                                    {report.episodeName}
-                                  </span>
-                                )}
-                              </div>
-
-                              {(report.userName || report.userEmail) && (
-                                <div className="flex items-center gap-1.5 text-xs text-white/70">
-                                  <span className="font-semibold text-emerald-400">Tài khoản báo:</span>
-                                  <span className="font-medium text-white">{report.userName || "Người dùng"}</span>
-                                  {report.userEmail && (
-                                    <span className="text-white/40 font-mono text-[11px]">({report.userEmail})</span>
-                                  )}
-                                </div>
-                              )}
-
-                              <div className="flex items-start gap-2 pt-1 text-xs">
-                                <span className="font-semibold text-amber-400 shrink-0">Sự cố:</span>
-                                <span className="text-white/90 font-medium">{report.issueType}</span>
-                              </div>
-
-                              {report.description && (
-                                <p className="text-xs text-white/60 italic bg-black/40 p-2.5 rounded-xl border border-white/5 mt-1">
-                                  &ldquo;{report.description}&rdquo;
-                                </p>
-                              )}
-                            </div>
-
-                            {/* Right: Actions */}
-                            <div className="flex items-center gap-2 shrink-0 self-start md:self-center">
-                              <Link
-                                href={`/watch?slug=${encodeURIComponent(report.movieSlug)}`}
-                                target="_blank"
-                                className="px-3 py-1.5 rounded-xl bg-white/5 hover:bg-white/10 text-white/80 border border-white/10 text-xs font-semibold flex items-center gap-1.5 transition-colors"
-                              >
-                                <ExternalLink className="w-3.5 h-3.5 text-brand-green" />
-                                <span>Mở xem thử</span>
-                              </Link>
-
-                              <button
-                                type="button"
-                                onClick={() => handleToggleReportStatus(report.id, report.status)}
-                                className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all cursor-pointer active:scale-95 ${
-                                  isPending
-                                    ? "bg-brand-green hover:bg-brand-green-hover text-black shadow-[0_0_15px_rgba(34,197,94,0.3)]"
-                                    : "bg-white/10 hover:bg-white/15 text-white"
-                                }`}
-                              >
-                                <Check className="w-3.5 h-3.5" />
-                                <span>{isPending ? "Đánh dấu đã sửa" : "Đổi sang chờ xử lý"}</span>
-                              </button>
-
-                              <button
-                                type="button"
-                                onClick={() => handleDeleteReport(report.id)}
-                                className="p-2 rounded-xl bg-white/5 hover:bg-red-500/20 text-white/50 hover:text-red-400 border border-white/10 hover:border-red-500/30 transition-colors cursor-pointer"
-                                title="Xóa báo cáo"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            );
-          })()}
+          {activeTab === "reports" && (
+            <AdminReportsTab
+              reportsList={reportsList}
+              reportFilter={reportFilter}
+              setReportFilter={setReportFilter}
+              isLoadingReports={isLoadingReports}
+              isAutoRepairing={isAutoRepairing}
+              isResolvingAll={isResolvingAll}
+              isClearingResolved={isClearingResolved}
+              isScanningHealth={isScanningHealth}
+              showAutoRepairCard={showAutoRepairCard}
+              setShowAutoRepairCard={setShowAutoRepairCard}
+              autoRepairConfig={autoRepairConfig}
+              setAutoRepairConfig={setAutoRepairConfig}
+              isSavingAutoRepair={isSavingAutoRepair}
+              onRunAutoRepair={handleRunAutoRepair}
+              onResolveAllReports={handleResolveAllReports}
+              onClearResolvedReports={handleClearResolvedReports}
+              onTriggerHealthCheck={handleTriggerHealthCheck}
+              onFetchReports={fetchReports}
+              onSaveAutoRepairConfig={handleSaveAutoRepairConfig}
+              onToggleReportStatus={handleToggleReportStatus}
+              onDeleteReport={handleDeleteReport}
+            />
+          )}
 
         </main>
       </div>
@@ -5316,7 +4216,7 @@ export default function AdminDashboardPage() {
       {inspectedUser && (() => {
         const isSuper = inspectedUser.role === "superadmin";
         const isPermBanned = Boolean(inspectedUser.isLocked);
-        const isTempBanned = Boolean(inspectedUser.bannedUntil && inspectedUser.bannedUntil > Date.now());
+        const isTempBanned = Boolean(inspectedUser.bannedUntil && inspectedUser.bannedUntil > renderNow);
         const isBanned = isPermBanned || isTempBanned;
         const initial = (inspectedUser.name || inspectedUser.email || "U").charAt(0).toUpperCase();
 
@@ -5680,42 +4580,4 @@ export default function AdminDashboardPage() {
       })()}
     </div>
   );
-}
-
-// Helpers for User Admin Panel
-function formatRelativeTime(dateString?: string | number): string {
-  if (!dateString) return "Chưa có dữ liệu";
-  const date = typeof dateString === "number" ? dateString : new Date(dateString).getTime();
-  if (isNaN(date)) return "Chưa có dữ liệu";
-  const now = Date.now();
-  const diffSec = Math.max(0, Math.floor((now - date) / 1000));
-
-  if (diffSec < 60) return "Vừa xong";
-  const diffMin = Math.floor(diffSec / 60);
-  if (diffMin < 60) return `${diffMin} phút trước`;
-  const diffHours = Math.floor(diffMin / 60);
-  if (diffHours < 24) return `${diffHours} giờ trước`;
-  const diffDays = Math.floor(diffHours / 24);
-  if (diffDays < 30) return `${diffDays} ngày trước`;
-  const diffMonths = Math.floor(diffDays / 30);
-  if (diffMonths < 12) return `${diffMonths} tháng trước`;
-  return `${Math.floor(diffDays / 365)} năm trước`;
-}
-
-function formatDurationSeconds(sec: number): string {
-  if (!sec || isNaN(sec)) return "00:00";
-  const m = Math.floor(sec / 60);
-  const s = Math.floor(sec % 60);
-  return `${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
-}
-
-function formatBanRemaining(bannedUntil?: number): string {
-  if (!bannedUntil || bannedUntil <= Date.now()) return "Hết hạn";
-  const diffSec = Math.floor((bannedUntil - Date.now()) / 1000);
-  const d = Math.floor(diffSec / 86400);
-  const h = Math.floor((diffSec % 86400) / 3600);
-  const m = Math.floor((diffSec % 3600) / 60);
-  if (d > 0) return `${d} ngày ${h}h`;
-  if (h > 0) return `${h}h ${m}m`;
-  return `${m} phút`;
 }

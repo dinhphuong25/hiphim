@@ -8,12 +8,18 @@ export interface MaintenanceState {
   updatedAt?: string;
 }
 
-export const DEFAULT_MAINTENANCE_TOKEN = process.env.SYSTEM_MAINTENANCE_TOKEN || "hiphim_secret_2026";
 export const BYPASS_COOKIE_NAME = "hiphim_maintenance_bypass";
 export const MAINTENANCE_COOKIE_NAME = "hiphim_maintenance_active";
 
+function getConfiguredMaintenanceToken(): string | null {
+  const token =
+    process.env.SYSTEM_MAINTENANCE_TOKEN?.trim() ||
+    (globalThis as { __ENV__?: Record<string, string> }).__ENV__?.SYSTEM_MAINTENANCE_TOKEN?.trim();
+  if (!token || token === "hiphim_secret_2026") return null;
+  return token;
+}
+
 declare global {
-  // eslint-disable-next-line no-var
   var __HIPHIM_MAINTENANCE__: MaintenanceState | undefined;
 }
 
@@ -92,6 +98,7 @@ export function setMaintenanceState(newState: Partial<MaintenanceState>): Mainte
 }
 
 export function verifyMaintenanceToken(token: string | null | undefined): boolean {
-  if (!token) return false;
-  return token === DEFAULT_MAINTENANCE_TOKEN;
+  const configured = getConfiguredMaintenanceToken();
+  if (!configured || !token) return false;
+  return token === configured;
 }

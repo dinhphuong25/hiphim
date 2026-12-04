@@ -295,7 +295,7 @@ export default function NotificationBell({ className }: { className?: string }) 
     }
   }, [userId, userRole]);
 
-  const lastRefreshRef = useRef<number>(Date.now());
+  const lastRefreshRef = useRef<number>(0);
 
   const refreshAll = useCallback(
     async (isSilent = false) => {

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { revalidatePath, revalidateTag } from "next/cache";
 import { isAuthorizedAdminRequest } from "@/lib/admin-auth";
+import { timingSafeEqualStr } from "@/lib/admin-token";
 
 export const dynamic = "force-dynamic";
 export const maxDuration = 60;
@@ -25,11 +26,15 @@ async function handleAutoUpdate(req: NextRequest) {
     req.headers.get("authorization")?.replace(/^Bearer\s+/i, "");
 
   const isAdmin = await isAuthorizedAdminRequest(req);
-  const envCronSecret = process.env.CRON_SECRET || "hiphim_secret_2026";
-  const isAuthorizedSecret = Boolean(envCronSecret && token === envCronSecret);
-  const isVercelCron = req.headers.get("x-vercel-cron") === "1";
+  const envCronSecret = process.env.CRON_SECRET?.trim();
+  const isValidCronSecret = Boolean(
+    envCronSecret &&
+      envCronSecret !== "hiphim_secret_2026" &&
+      token &&
+      timingSafeEqualStr(token.trim(), envCronSecret)
+  );
 
-  if (!isAdmin && !isVercelCron && !isAuthorizedSecret) {
+  if (!isAdmin && !isValidCronSecret) {
     return NextResponse.json(
       { success: false, error: "Unauthorized. Admin session or valid cron secret required." },
       { status: 401 }

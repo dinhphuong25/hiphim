@@ -22,10 +22,6 @@ const nextConfig: NextConfig = {
       { protocol: "https", hostname: "img.ophim5.com", pathname: "/**" },
       { protocol: "https", hostname: "*.phimapi.com", pathname: "/**" },
       { protocol: "https", hostname: "img.phimapi.com", pathname: "/**" },
-      { protocol: "https", hostname: "*.wp.com", pathname: "/**" },
-      { protocol: "https", hostname: "i0.wp.com", pathname: "/**" },
-      { protocol: "https", hostname: "i1.wp.com", pathname: "/**" },
-      { protocol: "https", hostname: "i2.wp.com", pathname: "/**" },
       { protocol: "https", hostname: "phim.nguonc.com", pathname: "/**" },
       { protocol: "https", hostname: "*.nguonc.com", pathname: "/**" },
     ],
@@ -39,9 +35,9 @@ const nextConfig: NextConfig = {
 
   compress: true,
   poweredByHeader: false,
-  reactStrictMode: false,
+  reactStrictMode: true,
   typescript: {
-    ignoreBuildErrors: true,
+    ignoreBuildErrors: false,
   },
 
   experimental: {
@@ -69,59 +65,8 @@ const nextConfig: NextConfig = {
 
   turbopack: {},
 
-  // Webpack chunk splitting for production (từ phimanh-pro2-main)
-  webpack: (config: any, { dev, isServer }: { dev: boolean; isServer: boolean }) => {
-    if (dev && process.env.ANALYZE === "true") {
-      const { BundleAnalyzerPlugin } = require("webpack-bundle-analyzer");
-      config.plugins.push(new BundleAnalyzerPlugin({ analyzerMode: "server", openAnalyzer: true }));
-    }
-    if (!dev && !isServer) {
-      config.optimization = {
-        ...config.optimization,
-        splitChunks: {
-          chunks: "all",
-          cacheGroups: {
-            hlsjs: {
-              test: /[\\/]node_modules[\\/]hls\.js[\\/]/,
-              name: "hls",
-              chunks: "all",
-              priority: 20,
-            },
-            framer: {
-              test: /[\\/]node_modules[\\/]framer-motion[\\/]/,
-              name: "framer",
-              chunks: "all",
-              priority: 15,
-            },
-            radix: {
-              test: /[\\/]node_modules[\\/]@radix-ui[\\/]/,
-              name: "radix",
-              chunks: "all",
-              priority: 10,
-            },
-            vendor: {
-              test: /[\\/]node_modules[\\/]/,
-              name: "vendors",
-              chunks: "all",
-              priority: 5,
-            },
-          },
-        },
-      };
-    }
-    return config;
-  },
-
   async headers() {
     return [
-      {
-        source: "/_next/static/:path*",
-        headers: [
-          { key: "Cache-Control", value: "public, max-age=31536000, immutable" },
-          { key: "CDN-Cache-Control", value: "public, max-age=31536000, immutable" },
-          { key: "Cloudflare-CDN-Cache-Control", value: "public, max-age=31536000, immutable" },
-        ],
-      },
       {
         source: "/(favicon.*|icon.*|apple-icon.*|manifest.json|robots.txt|sitemap.xml)",
         headers: [
@@ -221,7 +166,7 @@ const nextConfig: NextConfig = {
           {
             key: "Content-Security-Policy",
             value:
-              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://www.googletagmanager.com https://*.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://player.phimapi.com https://images.dmca.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https: blob:; media-src 'self' https: blob: *; connect-src 'self' https: *; frame-src 'self' https: *; object-src 'none'; base-uri 'self'; form-action 'self';",
+              "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://player.phimapi.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https: blob:; media-src 'self' https: blob:; worker-src 'self' blob:; connect-src 'self' https: wss: blob:; frame-src 'self' https:; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self';",
           },
           { key: "Accept-CH", value: "DPR, Viewport-Width, Width" },
         ],

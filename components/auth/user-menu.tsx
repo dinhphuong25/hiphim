@@ -284,7 +284,7 @@ export default function UserMenu() {
               setIsOpen(false);
               await logout();
               if (typeof window !== "undefined" && window.location.pathname.startsWith("/admin")) {
-                window.location.href = "/";
+                window.location.assign(`${window.location.origin}/`);
               }
             }}
             className="w-full flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl text-xs font-bold text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-all cursor-pointer active:scale-95"

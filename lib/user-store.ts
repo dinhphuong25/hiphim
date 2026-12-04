@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { ensureVercelDatabase, vercelSql } from "@/lib/vercel-db";
 import { getD1Database } from "@/lib/d1-db";
-import seedUsers from "./seed-data.json";
+import { verifyOtpValue } from "@/lib/user-token";
 
 const USERS_FILE_PATH = path.join(process.cwd(), "data", "users.json");
 const PENDING_FILE_PATH = path.join(process.cwd(), "data", "pending-registrations.json");
@@ -448,7 +448,7 @@ export async function verifyAndResetPasswordPersistent(
     return { success: false, error: "Mã OTP đã hết hạn hoặc không tồn tại. Vui lòng yêu cầu mã mới." };
   }
 
-  if (resetEntry.otp !== otp.trim()) {
+  if (!(await verifyOtpValue(normalized, otp, resetEntry.otp))) {
     return { success: false, error: "Mã OTP không chính xác. Vui lòng kiểm tra lại." };
   }
 
@@ -488,7 +488,7 @@ export async function verifyAndCreateUserPersistent(
       if (!pending) {
         return { error: "Không tìm thấy yêu cầu đăng ký hoặc mã đã hết hạn. Vui lòng đăng ký lại." };
       }
-      if (pending.otp !== otp.trim()) {
+      if (!(await verifyOtpValue(normalized, otp, pending.otp))) {
         return { error: "Mã xác thực OTP không chính xác. Vui lòng thử lại." };
       }
 
@@ -534,12 +534,12 @@ export async function verifyAndCreateUserPersistent(
   }
 
   // Fallback to PostgreSQL or file
-  if (!(await ensureVercelDatabase())) return verifyAndCreateUser(normalized, otp, pendingOverride);
+  if (!(await ensureVercelDatabase())) return await verifyAndCreateUser(normalized, otp, pendingOverride);
   const pending = (await getPendingRegistrationPersistent(normalized)) || pendingOverride;
   if (!pending) {
     return { error: "Không tìm thấy yêu cầu đăng ký hoặc mã đã hết hạn. Vui lòng đăng ký lại." };
   }
-  if (pending.otp !== otp.trim()) {
+  if (!(await verifyOtpValue(normalized, otp, pending.otp))) {
     return { error: "Mã xác thực OTP không chính xác. Vui lòng thử lại." };
   }
 
@@ -739,7 +739,7 @@ function readUsers(): User[] {
   } catch (err) {
     console.error("Error reading users.json:", err);
   }
-  return (seedUsers as unknown as User[]) || [];
+  return [];
 }
 
 function writeUsers(users: User[]): void {
@@ -1316,11 +1316,11 @@ export function getPendingRegistration(email: string): PendingRegistration | nul
   return pending.find((p) => p.email.toLowerCase() === normalized) || null;
 }
 
-export function verifyAndCreateUser(
+export async function verifyAndCreateUser(
   email: string,
   otp: string,
   pendingOverride?: PendingRegistration
-): { user?: User; error?: string } {
+): Promise<{ user?: User; error?: string }> {
   const normalized = email.trim().toLowerCase();
   const pendingList = readPending();
   const index = pendingList.findIndex((p) => p.email.toLowerCase() === normalized);
@@ -1330,7 +1330,7 @@ export function verifyAndCreateUser(
     return { error: "Không tìm thấy yêu cầu đăng ký hoặc mã đã hết hạn. Vui lòng đăng ký lại." };
   }
 
-  if (pending.otp !== otp.trim()) {
+  if (!(await verifyOtpValue(normalized, otp, pending.otp))) {
     return { error: "Mã xác thực OTP không chính xác. Vui lòng thử lại." };
   }
 

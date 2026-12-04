@@ -3,9 +3,8 @@ import { verifyAndResetPasswordPersistent } from "@/lib/user-store";
 import { createUserSessionToken, USER_COOKIE_NAME } from "@/lib/user-token";
 import { createSessionToken, ADMIN_COOKIE_NAME } from "@/lib/admin-auth";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { checkAttemptLockout, clearAttemptLockout, recordFailedAttempt } from "@/lib/auth-rate-limit";
 
-// Brute-force shield: max 5 failed attempts per 15 minutes
-const attemptMap = new Map<string, { count: number; lockUntil: number }>();
 const MAX_ATTEMPTS = 5;
 const LOCKOUT_MS = 15 * 60 * 1000;
 
@@ -14,18 +13,16 @@ export async function POST(request: NextRequest) {
     const body = await request.json();
     const { email, otp, newPassword, turnstileToken } = body;
 
-    if (turnstileToken) {
-      const clientIp =
-        request.headers.get("cf-connecting-ip") ||
-        request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-        undefined;
-      const cfCheck = await verifyTurnstileToken(turnstileToken, clientIp);
-      if (!cfCheck.success) {
-        return NextResponse.json(
-          { success: false, error: cfCheck.error || "Xác thực bảo vệ Cloudflare không thành công." },
-          { status: 403 }
-        );
-      }
+    const clientIp =
+      request.headers.get("cf-connecting-ip") ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      undefined;
+    const cfCheck = await verifyTurnstileToken(turnstileToken, clientIp);
+    if (!cfCheck.success) {
+      return NextResponse.json(
+        { success: false, error: cfCheck.error || "Xác thực bảo vệ Cloudflare không thành công." },
+        { status: 403 }
+      );
     }
 
     if (!email || !otp || !newPassword) {
@@ -43,15 +40,14 @@ export async function POST(request: NextRequest) {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const now = Date.now();
-    const existingAttempt = attemptMap.get(normalizedEmail);
+    const lockKey = `verify_reset:${normalizedEmail}`;
+    const lockout = await checkAttemptLockout(lockKey);
 
-    if (existingAttempt && existingAttempt.lockUntil > now) {
-      const mins = Math.ceil((existingAttempt.lockUntil - now) / 60000);
+    if (lockout.locked) {
       return NextResponse.json(
         {
           success: false,
-          error: `Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng chờ ${mins} phút hoặc yêu cầu mã OTP mới.`,
+          error: `Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng chờ ${lockout.waitMinutes} phút hoặc yêu cầu mã OTP mới.`,
         },
         { status: 429 }
       );
@@ -60,23 +56,16 @@ export async function POST(request: NextRequest) {
     const result = await verifyAndResetPasswordPersistent(normalizedEmail, otp.trim(), newPassword);
 
     if (!result.success || !result.user) {
-      const count = (existingAttempt?.count || 0) + 1;
-      attemptMap.set(normalizedEmail, {
-        count,
-        lockUntil: count >= MAX_ATTEMPTS ? now + LOCKOUT_MS : 0,
-      });
-
-      const remaining = MAX_ATTEMPTS - count;
+      const attempt = await recordFailedAttempt(lockKey, MAX_ATTEMPTS, LOCKOUT_MS);
       const errorMsg =
-        remaining > 0
-          ? `${result.error || "Mã OTP không hợp lệ."} (Còn ${remaining} lần thử)`
+        attempt.remaining > 0
+          ? `${result.error || "Mã OTP không hợp lệ."} (Còn ${attempt.remaining} lần thử)`
           : `Bạn đã nhập sai mã OTP quá 5 lần. Tài khoản tạm khóa thử lại trong 15 phút.`;
 
       return NextResponse.json({ success: false, error: errorMsg }, { status: 400 });
     }
 
-    // Clear failed attempts on success
-    attemptMap.delete(normalizedEmail);
+    await clearAttemptLockout(lockKey);
 
     const user = result.user;
     const isSuperAdmin = user.role === "superadmin" || user.role === "admin";

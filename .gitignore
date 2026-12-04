@@ -33,12 +33,14 @@ yarn-error.log*
 # env files (can opt-in for committing if needed)
 .env*
 
-# runtime user data
+# runtime user data & sensitive dumps
 /data/users.json
 /data/users-restored*.json
 /data/pending-registrations.json
 /data/ratings.json
 /data/reports.json
+/data/seed-users-d1.sql
+/lib/seed-data.json
 
 # vercel
 .vercel
@@ -66,5 +68,7 @@ skills-lock.json
 # cloudflare / open-next
 /.open-next/
 /.wrangler/
+/cloudflare-env.d.ts
+/worker-configuration.d.ts
 
 

@@ -24,37 +24,43 @@ export default function AnnouncementBanner({ initialAnnouncement }: Announcement
   const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
-    setMounted(true);
+    let cancelled = false;
 
-    // If initialAnnouncement is provided, check dismissal
-    if (initialAnnouncement && initialAnnouncement.enabled && initialAnnouncement.text.trim()) {
-      const dismissedText = localStorage.getItem("hiphim_dismissed_announcement");
-      if (dismissedText === initialAnnouncement.text.trim()) {
-        setDismissed(true);
-      } else {
-        setDismissed(false);
-      }
-      setAnnouncement(initialAnnouncement);
-    } else {
-      // Fallback: fetch client-side if not supplied or disabled
-      fetchAnnouncement();
-    }
-  }, [initialAnnouncement]);
-
-  const fetchAnnouncement = async () => {
-    try {
-      const data = await fetchAnnouncementShared();
-      if (data?.announcement && data.announcement.enabled && data.announcement.text.trim()) {
+    const loadAnnouncement = async () => {
+      if (initialAnnouncement && initialAnnouncement.enabled && initialAnnouncement.text.trim()) {
         const dismissedText = localStorage.getItem("hiphim_dismissed_announcement");
-        if (dismissedText !== data.announcement.text.trim()) {
-          setAnnouncement(data.announcement);
-          setDismissed(false);
+        if (!cancelled) {
+          setAnnouncement(initialAnnouncement);
+          setDismissed(dismissedText === initialAnnouncement.text.trim());
+          setMounted(true);
         }
+        return;
       }
-    } catch {
-      // Silent fail
-    }
-  };
+
+      if (!cancelled) {
+        setMounted(true);
+      }
+
+      try {
+        const data = await fetchAnnouncementShared();
+        if (cancelled) return;
+        if (data?.announcement && data.announcement.enabled && data.announcement.text.trim()) {
+          const dismissedText = localStorage.getItem("hiphim_dismissed_announcement");
+          if (dismissedText !== data.announcement.text.trim()) {
+            setAnnouncement(data.announcement);
+            setDismissed(false);
+          }
+        }
+      } catch {
+        // Silent fail
+      }
+    };
+
+    loadAnnouncement();
+    return () => {
+      cancelled = true;
+    };
+  }, [initialAnnouncement]);
 
   const handleDismiss = () => {
     if (announcement?.text) {

@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { findUserByEmailPersistent, hashPassword, savePendingRegistrationPersistent } from "@/lib/user-store";
 import { sendOtpEmail } from "@/lib/email-service";
-import { createPendingRegistrationToken, PENDING_REGISTRATION_COOKIE_NAME } from "@/lib/user-token";
+import {
+  createPendingRegistrationToken,
+  generateSecureOtp,
+  hashOtp,
+  PENDING_REGISTRATION_COOKIE_NAME,
+} from "@/lib/user-token";
 import { verifyTurnstileToken } from "@/lib/turnstile";
 
 export async function POST(request: Request) {
@@ -9,20 +14,18 @@ export async function POST(request: Request) {
     const body = await request.json();
     const { email, password, name, turnstileToken } = body;
 
-    // Optional Cloudflare Turnstile token check (if provided)
-    if (turnstileToken) {
-      const clientIp =
-        request.headers.get("cf-connecting-ip") ||
-        request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-        undefined;
+    // Enforce Cloudflare Turnstile when TURNSTILE_SECRET_KEY is configured
+    const clientIp =
+      request.headers.get("cf-connecting-ip") ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      undefined;
 
-      const cfCheck = await verifyTurnstileToken(turnstileToken, clientIp);
-      if (!cfCheck.success) {
-        return NextResponse.json(
-          { success: false, error: cfCheck.error || "Xác thực bảo vệ Cloudflare không thành công." },
-          { status: 403 }
-        );
-      }
+    const cfCheck = await verifyTurnstileToken(turnstileToken, clientIp);
+    if (!cfCheck.success) {
+      return NextResponse.json(
+        { success: false, error: cfCheck.error || "Xác thực bảo vệ Cloudflare không thành công." },
+        { status: 403 }
+      );
     }
 
     const normalizedEmail = (email || "").trim().toLowerCase();
@@ -55,16 +58,17 @@ export async function POST(request: Request) {
       );
     }
 
-    // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate cryptographically secure 6-digit OTP and store only its HMAC hash
+    const otp = generateSecureOtp(6);
+    const otpHash = await hashOtp(normalizedEmail, otp);
     const passwordHash = await hashPassword(password);
     const displayName = typeof name === "string" && name.trim()
       ? name.trim().replace(/\s+/g, " ")
       : normalizedEmail.split("@")[0];
 
-    await savePendingRegistrationPersistent(normalizedEmail, passwordHash, displayName, otp);
+    await savePendingRegistrationPersistent(normalizedEmail, passwordHash, displayName, otpHash);
 
-    // Send email
+    // Send email with plaintext OTP (never stored in cookies or DB)
     const emailResult = await sendOtpEmail(normalizedEmail, otp, displayName);
 
     if (!emailResult.success) {
@@ -81,15 +85,15 @@ export async function POST(request: Request) {
       email: normalizedEmail,
       passwordHash,
       name: displayName,
-      otp,
+      otp: otpHash,
       expiresAt: Date.now() + 10 * 60 * 1000,
     });
 
+    const isDev = process.env.NODE_ENV !== "production";
     const response = NextResponse.json({
       success: true,
       message: `Mã OTP kích hoạt đã được gửi đến ${normalizedEmail}`,
-      devMode: emailResult.devMode,
-      devCode: emailResult.devCode,
+      ...(isDev && emailResult.devMode ? { devMode: true, devCode: emailResult.devCode } : {}),
     });
     response.cookies.set({
       name: PENDING_REGISTRATION_COOKIE_NAME,

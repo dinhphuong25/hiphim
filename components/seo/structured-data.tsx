@@ -220,8 +220,7 @@ export function OrganizationStructuredData({ url }: { url: string }) {
     "logo": `${url}/favicon.png`,
     "description": "Website xem phim HD chất lượng cao miễn phí hàng đầu Việt Nam",
     "sameAs": [
-      "https://www.facebook.com/phimanh",
-      "https://twitter.com/phimanh"
+      "https://t.me/hiphim_support"
     ],
     "contactPoint": {
       "@type": "ContactPoint",

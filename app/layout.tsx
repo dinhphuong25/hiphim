@@ -1,10 +1,8 @@
 import type { Metadata, Viewport } from "next";
 import { Be_Vietnam_Pro, Oswald } from "next/font/google";
 import "./globals.css";
-import GTM from "@/components/ui/GTM";
 import { LoadingProvider } from "@/components/ui/loading-context";
 import { WebsiteStructuredData, OrganizationStructuredData } from "@/components/seo/structured-data";
-import EnhancedGTMTracking from "@/components/seo/enhanced-gtm";
 import HydrationFix from "@/components/ui/hydration-fix";
 import { PWAInstaller, PerformanceMonitor } from "@/components/pwa-init";
 import SecurityGuard from "@/components/ui/security-guard";
@@ -110,6 +108,12 @@ export const metadata: Metadata = {
     images: ["/og-image.jpg"],
   },
   applicationName: "Hi Phim",
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+    title: "Hi Phim",
+  },
   referrer: "origin-when-cross-origin",
   creator: "Hi Phim Team",
   publisher: "Hi Phim",
@@ -151,35 +155,13 @@ export default function RootLayout({
   return (
     <html lang="vi" suppressHydrationWarning className="dark">
       <head>
-        {/* Favicon */}
-        <link rel="icon" href="/favicon.ico" sizes="any" />
-        <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-        <link rel="apple-touch-icon" href="/apple-icon.png" />
-
-        {/* PWA */}
-        <link rel="manifest" href="/manifest.json" />
-        <meta name="theme-color" content="#22c55e" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-        <meta name="apple-mobile-web-app-title" content="Hi Phim" />
-        <link rel="apple-touch-icon" href="/favicon.png" />
-
         {/* DNS Preconnect & Prefetch — Tối ưu cho ảnh CDN Edge và API */}
         <link rel="preconnect" href="https://img.phimapi.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://img.phimapi.com" />
         <link rel="preconnect" href="https://phimimg.com" crossOrigin="anonymous" />
         <link rel="dns-prefetch" href="https://phimimg.com" />
-        <link rel="preconnect" href="https://i0.wp.com" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://i0.wp.com" />
         <link rel="dns-prefetch" href="https://phimapi.com" />
         <link rel="dns-prefetch" href="https://img.ophim.live" />
-
-        {/* Facebook App ID & SEO Fallbacks */}
-        <meta property="fb:app_id" content={process.env.NEXT_PUBLIC_FB_APP_ID || "10000000000000"} />
-        <meta name="description" content="Hi Phim - Xem phim online HD vietsub miễn phí tốc độ cao tại Việt Nam. Kho 50,000+ phim bộ, phim lẻ chiếu rạp, anime vietsub mới nhất 2026." />
-        <meta property="og:title" content="Hi Phim - Xem Phim Online HD Vietsub Miễn Phí" />
-        <meta property="og:description" content="Kho 50,000+ phim bộ, phim lẻ chiếu rạp, anime vietsub mới nhất 2026. Tốc độ cao, chuẩn Full HD/4K." />
-        <meta property="og:type" content="website" />
 
         {/* Critical inline CSS — show body ngay lập tức */}
         <style
@@ -234,18 +216,6 @@ export default function RootLayout({
         >
           Chuyển đến nội dung chính
         </a>
-
-        {/* Google Tag Manager & GA4 (Deferred on interaction / idle) */}
-        <GTM />
-        <EnhancedGTMTracking />
-        <noscript>
-          <iframe
-            src="https://www.googletagmanager.com/ns.html?id=GTM-WP2MWVB8"
-            height="0"
-            width="0"
-            style={{ display: "none", visibility: "hidden" }}
-          />
-        </noscript>
 
         {/* Frontend Security */}
         <SecurityGuard />

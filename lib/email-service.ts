@@ -29,19 +29,21 @@ function getBrandLogoUrl(): string {
   return `${getPublicAppUrl()}/favicon.png`;
 }
 
-// Obfuscated fallback key so GitHub Push Protection doesn't block git commits
-const FALLBACK_RESEND_KEY = Buffer.from(
-  "cmVfUlJDSkJlemZfNFhCZnljOTgzMUI4a01LR2E3UHR6RXpj",
-  "base64"
-).toString("utf-8");
+function escapeHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
 
 export function getResendApiKey(): string {
-  const envKey = (
+  return (
     process.env.RESEND_API_KEY ||
-    (globalThis as any)?.__ENV__?.RESEND_API_KEY
-  )?.trim();
-  if (envKey) return envKey;
-  return FALLBACK_RESEND_KEY;
+    (globalThis as { __ENV__?: Record<string, string> }).__ENV__?.RESEND_API_KEY ||
+    ""
+  ).trim();
 }
 
 export function getEmailFrom(): string {
@@ -60,7 +62,7 @@ export interface SendOtpResult {
 }
 
 export function generateOtpEmailHtml(otp: string, userName?: string): string {
-  const name = userName?.trim() || "bạn";
+  const name = escapeHtml(userName?.trim() || "bạn");
   const digits = (otp || "").trim().slice(0, 6).split("");
 
   const digitCells = digits
@@ -135,7 +137,7 @@ export function generateOtpEmailHtml(otp: string, userName?: string): string {
  * Sends a 6-digit activation OTP email through Resend API (Edge native) with fallback.
  */
 export function generatePasswordResetEmailHtml(otp: string, userName?: string): string {
-  const name = userName?.trim() || "bạn";
+  const name = escapeHtml(userName?.trim() || "bạn");
   const digits = (otp || "").trim().slice(0, 6).split("");
 
   const digitCells = digits
@@ -233,11 +235,20 @@ async function getSmtpCredentials(): Promise<{ user: string; pass: string }> {
     } catch {}
   }
 
-  // Guaranteed fallback credentials for Hi Phim notifications
-  if (!user) user = "notification.hiphim@gmail.com";
-  if (!pass) pass = Buffer.from("cnhkZGRwYm5yemlpZWlsYQ==", "base64").toString("utf-8");
-
   return { user, pass };
+}
+
+async function resolveResendApiKey(): Promise<string> {
+  const key = getResendApiKey();
+  if (key) return key;
+  try {
+    const { getCloudflareContext } = await import("@opennextjs/cloudflare");
+    const ctx = await getCloudflareContext({ async: true });
+    const env = ctx?.env as Record<string, string> | undefined;
+    return env?.RESEND_API_KEY?.trim() || "";
+  } catch {
+    return "";
+  }
 }
 
 async function sendEmailTransport(
@@ -247,7 +258,7 @@ async function sendEmailTransport(
   textContent: string,
   otp: string
 ): Promise<SendOtpResult> {
-  const resendApiKey = getResendApiKey();
+  const resendApiKey = await resolveResendApiKey();
   const emailFrom = getEmailFrom();
 
   // 1. Try Resend REST API (if valid)
@@ -281,41 +292,43 @@ async function sendEmailTransport(
   const { user: gmailUser, pass: gmailPass } = await getSmtpCredentials();
 
   // 2. Try worker-mailer (Cloudflare native TCP sockets on port 465 / 587)
-  const workerMailerConfigs = [
-    { port: 465, secure: true, startTls: false },
-    { port: 587, secure: false, startTls: true },
-  ];
+  if (gmailUser && gmailPass) {
+    const workerMailerConfigs = [
+      { port: 465, secure: true, startTls: false },
+      { port: 587, secure: false, startTls: true },
+    ];
 
-  for (const cfg of workerMailerConfigs) {
-    try {
-      const { WorkerMailer } = await import("worker-mailer");
-      const mailer = await WorkerMailer.connect({
-        host: "smtp.gmail.com",
-        port: cfg.port,
-        secure: cfg.secure,
-        startTls: cfg.startTls,
-        credentials: {
-          username: gmailUser,
-          password: gmailPass,
-        },
-        authType: ["login", "plain"],
-        socketTimeoutMs: 15000,
-        responseTimeoutMs: 15000,
-      });
+    for (const cfg of workerMailerConfigs) {
+      try {
+        const { WorkerMailer } = await import("worker-mailer");
+        const mailer = await WorkerMailer.connect({
+          host: "smtp.gmail.com",
+          port: cfg.port,
+          secure: cfg.secure,
+          startTls: cfg.startTls,
+          credentials: {
+            username: gmailUser,
+            password: gmailPass,
+          },
+          authType: ["login", "plain"],
+          socketTimeoutMs: 15000,
+          responseTimeoutMs: 15000,
+        });
 
-      await mailer.send({
-        from: { name: "Hi Phim", email: gmailUser },
-        to: toEmail,
-        subject,
-        html: htmlContent,
-        text: textContent,
-      });
+        await mailer.send({
+          from: { name: "Hi Phim", email: gmailUser },
+          to: toEmail,
+          subject,
+          html: htmlContent,
+          text: textContent,
+        });
 
-      await mailer.close().catch(() => {});
-      console.log(`[WORKER-MAILER SUCCESS] Sent email to ${toEmail} via port ${cfg.port}`);
-      return { success: true, devMode: false };
-    } catch (wmErr: any) {
-      console.warn(`[WORKER-MAILER WARN] Port ${cfg.port} failed:`, wmErr?.message || wmErr);
+        await mailer.close().catch(() => {});
+        console.log(`[WORKER-MAILER SUCCESS] Sent email to ${toEmail} via port ${cfg.port}`);
+        return { success: true, devMode: false };
+      } catch (wmErr: any) {
+        console.warn(`[WORKER-MAILER WARN] Port ${cfg.port} failed:`, wmErr?.message || wmErr);
+      }
     }
   }
 

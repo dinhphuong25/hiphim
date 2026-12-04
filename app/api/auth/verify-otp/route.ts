@@ -6,9 +6,10 @@ import {
   USER_COOKIE_NAME,
   verifyPendingRegistrationToken,
 } from "@/lib/user-token";
+import { checkAttemptLockout, clearAttemptLockout, recordFailedAttempt } from "@/lib/auth-rate-limit";
 
-// OTP Brute-Force Shield: max 5 failed guesses per 10 minutes
-const otpAttemptMap = new Map<string, { count: number; lockUntil: number }>();
+const MAX_OTP_ATTEMPTS = 5;
+const OTP_LOCKOUT_MS = 10 * 60 * 1000;
 
 export async function POST(request: Request) {
   try {
@@ -23,13 +24,13 @@ export async function POST(request: Request) {
     }
 
     const normalizedEmail = email.trim().toLowerCase();
-    const now = Date.now();
-    const existingAttempt = otpAttemptMap.get(normalizedEmail);
-    if (existingAttempt && existingAttempt.lockUntil > now) {
+    const lockKey = `verify_otp:${normalizedEmail}`;
+    const lockout = await checkAttemptLockout(lockKey);
+    if (lockout.locked) {
       return NextResponse.json(
         {
           success: false,
-          error: "Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng chờ 10 phút hoặc gửi lại mã OTP mới.",
+          error: `Bạn đã nhập sai mã OTP quá 5 lần. Vui lòng chờ ${lockout.waitMinutes} phút hoặc gửi lại mã OTP mới.`,
         },
         { status: 429 }
       );
@@ -40,18 +41,14 @@ export async function POST(request: Request) {
     const pendingOverride: PendingRegistration | undefined = pendingToken || undefined;
     const result = await verifyAndCreateUserPersistent(normalizedEmail, otp.trim(), pendingOverride);
     if (result.error || !result.user) {
-      const count = (existingAttempt?.count || 0) + 1;
-      otpAttemptMap.set(normalizedEmail, {
-        count,
-        lockUntil: count >= 5 ? now + 10 * 60 * 1000 : 0,
-      });
+      await recordFailedAttempt(lockKey, MAX_OTP_ATTEMPTS, OTP_LOCKOUT_MS);
       return NextResponse.json(
         { success: false, error: result.error || "Mã OTP không hợp lệ" },
         { status: 400 }
       );
     }
 
-    otpAttemptMap.delete(normalizedEmail);
+    await clearAttemptLockout(lockKey);
 
     const user = result.user;
     const sessionToken = await createUserSessionToken(user.id, user.email, {

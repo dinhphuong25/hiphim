@@ -26,19 +26,12 @@ export function PWAInstaller() {
 
 export function PerformanceMonitor() {
   useEffect(() => {
+    if (process.env.NODE_ENV !== 'development') return;
+
     const initVitals = () => {
       import('web-vitals').then(({ onCLS, onINP, onFCP, onLCP, onTTFB }) => {
-        const report = (metric: any) => {
-          if (process.env.NODE_ENV === 'development') {
-            console.log(`[Vitals] ${metric.name}:`, Math.round(metric.value), 'ms');
-          }
-          if (typeof window !== 'undefined' && (window as any).dataLayer) {
-            (window as any).dataLayer.push({
-              event: 'web_vitals',
-              metric_name: metric.name,
-              metric_value: Math.round(metric.name === 'CLS' ? metric.value * 1000 : metric.value),
-            });
-          }
+        const report = (metric: { name: string; value: number }) => {
+          console.log(`[Vitals] ${metric.name}:`, Math.round(metric.value), 'ms');
         };
         onCLS(report);
         onINP(report);

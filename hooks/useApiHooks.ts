@@ -378,8 +378,8 @@ export function useFilteredMovies(params: {
             const data = await apiCache.fetchWithCache(cacheKey, async () => {
                 const res = await fetch(url, {
                     headers: {
-                        Referer: "https://phimanh.netlify.app",
-                        "User-Agent": "phimanh-bot/1.0",
+                        Referer: "https://hiphim.one",
+                        "User-Agent": "hiphim-web/1.0",
                     },
                 });
 

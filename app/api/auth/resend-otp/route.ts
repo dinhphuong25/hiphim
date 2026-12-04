@@ -3,11 +3,13 @@ import { getPendingRegistrationPersistent, savePendingRegistrationPersistent, ty
 import { sendOtpEmail } from "@/lib/email-service";
 import {
   createPendingRegistrationToken,
+  generateSecureOtp,
+  hashOtp,
   PENDING_REGISTRATION_COOKIE_NAME,
   verifyPendingRegistrationToken,
 } from "@/lib/user-token";
+import { checkCooldown, setCooldown } from "@/lib/auth-rate-limit";
 
-const resendCooldownMap = new Map<string, number>();
 const RESEND_COOLDOWN_MS = 60_000; // 60 seconds per email
 
 export async function POST(request: Request) {
@@ -20,12 +22,11 @@ export async function POST(request: Request) {
     }
 
     const normalizedEmail = email.toLowerCase().trim();
-    const now = Date.now();
-    const nextAllowed = resendCooldownMap.get(normalizedEmail) || 0;
-    if (now < nextAllowed) {
-      const waitSeconds = Math.ceil((nextAllowed - now) / 1000);
+    const cooldownKey = `resend_otp:${normalizedEmail}`;
+    const cooldown = await checkCooldown(cooldownKey);
+    if (!cooldown.allowed) {
       return NextResponse.json(
-        { success: false, error: `Vui lòng đợi ${waitSeconds} giây trước khi yêu cầu mã OTP mới.` },
+        { success: false, error: `Vui lòng đợi ${cooldown.waitSeconds} giây trước khi yêu cầu mã OTP mới.` },
         { status: 429 }
       );
     }
@@ -38,8 +39,9 @@ export async function POST(request: Request) {
       );
     }
 
-    const newOtp = Math.floor(100000 + Math.random() * 900000).toString();
-    await savePendingRegistrationPersistent(pending.email, pending.passwordHash, pending.name, newOtp);
+    const newOtp = generateSecureOtp(6);
+    const newOtpHash = await hashOtp(pending.email, newOtp);
+    await savePendingRegistrationPersistent(pending.email, pending.passwordHash, pending.name, newOtpHash);
 
     const emailResult = await sendOtpEmail(pending.email, newOtp, pending.name);
 
@@ -53,21 +55,21 @@ export async function POST(request: Request) {
       );
     }
 
-    resendCooldownMap.set(normalizedEmail, Date.now() + RESEND_COOLDOWN_MS);
+    await setCooldown(cooldownKey, RESEND_COOLDOWN_MS);
 
     const pendingToken = await createPendingRegistrationToken({
       email: pending.email,
       passwordHash: pending.passwordHash,
       name: pending.name,
-      otp: newOtp,
+      otp: newOtpHash,
       expiresAt: Date.now() + 10 * 60 * 1000,
     });
 
+    const isDev = process.env.NODE_ENV !== "production";
     const response = NextResponse.json({
       success: true,
       message: `Đã gửi lại mã OTP mới đến ${pending.email}`,
-      devMode: emailResult.devMode,
-      devCode: emailResult.devCode,
+      ...(isDev && emailResult.devMode ? { devMode: true, devCode: emailResult.devCode } : {}),
     });
     response.cookies.set({
       name: PENDING_REGISTRATION_COOKIE_NAME,

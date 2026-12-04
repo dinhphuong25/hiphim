@@ -423,16 +423,19 @@ export default function Description({ movie, serverData: rawServerData }: any) {
   const lastCloudSyncTsRef = useRef<number>(0);
 
   const userRef = useRef(user);
-  userRef.current = user;
   const movieRef = useRef(movie);
-  movieRef.current = movie;
   const currentEpisodeIndexRef = useRef(currentEpisodeIndex);
-  currentEpisodeIndexRef.current = currentEpisodeIndex;
   const currentServerDataRef = useRef(currentServerData);
-  currentServerDataRef.current = currentServerData;
+  useEffect(() => {
+    userRef.current = user;
+    movieRef.current = movie;
+    currentEpisodeIndexRef.current = currentEpisodeIndex;
+    currentServerDataRef.current = currentServerData;
+  }, [user, movie, currentEpisodeIndex, currentServerData]);
 
+  const [renderNow] = useState<number>(() => Date.now());
   const isUserPermanentlyBanned = Boolean(user?.isLocked);
-  const isUserTemporarilyBanned = Boolean(user?.bannedUntil && user.bannedUntil > Date.now());
+  const isUserTemporarilyBanned = Boolean(user?.bannedUntil && user.bannedUntil > renderNow);
   const isUserBanned = isUserPermanentlyBanned || isUserTemporarilyBanned;
 
   const [banRemainingTime, setBanRemainingTime] = useState<string>("");
@@ -687,7 +690,7 @@ export default function Description({ movie, serverData: rawServerData }: any) {
   };
 
   // Real-time episode check in background for ongoing series
-  const lastSyncCheckRef = useRef<number>(Date.now());
+  const lastSyncCheckRef = useRef<number>(0);
   const isSyncingRef = useRef<boolean>(false);
 
   const isSeriesOngoing = movie?.status === "ongoing" && movie?.type !== "single" && movie?.episode_total !== 1;

@@ -2,28 +2,27 @@ import { NextRequest, NextResponse } from "next/server";
 import { findUserByEmailPersistent, savePasswordResetOtpPersistent } from "@/lib/user-store";
 import { sendPasswordResetOtpEmail } from "@/lib/email-service";
 import { verifyTurnstileToken } from "@/lib/turnstile";
+import { generateSecureOtp, hashOtp } from "@/lib/user-token";
+import { checkCooldown, setCooldown } from "@/lib/auth-rate-limit";
 
-// Cooldown map: max 1 request per 60 seconds per email
-const cooldownMap = new Map<string, number>();
+const RESET_COOLDOWN_MS = 60_000;
 
 export async function POST(request: NextRequest) {
   try {
     const body = await request.json();
     const { email, turnstileToken } = body;
 
-    // Optional Cloudflare Turnstile verification
-    if (turnstileToken) {
-      const clientIp =
-        request.headers.get("cf-connecting-ip") ||
-        request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
-        undefined;
-      const cfCheck = await verifyTurnstileToken(turnstileToken, clientIp);
-      if (!cfCheck.success) {
-        return NextResponse.json(
-          { success: false, error: cfCheck.error || "Xác thực bảo vệ Cloudflare không thành công." },
-          { status: 403 }
-        );
-      }
+    // Enforce Cloudflare Turnstile when TURNSTILE_SECRET_KEY is configured
+    const clientIp =
+      request.headers.get("cf-connecting-ip") ||
+      request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ||
+      undefined;
+    const cfCheck = await verifyTurnstileToken(turnstileToken, clientIp);
+    if (!cfCheck.success) {
+      return NextResponse.json(
+        { success: false, error: cfCheck.error || "Xác thực bảo vệ Cloudflare không thành công." },
+        { status: 403 }
+      );
     }
 
     const normalizedEmail = (email || "").trim().toLowerCase();
@@ -54,23 +53,22 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    // Check 60-second cooldown
-    const now = Date.now();
-    const lastSent = cooldownMap.get(normalizedEmail) || 0;
-    if (now - lastSent < 60 * 1000) {
-      const remaining = Math.ceil((60 * 1000 - (now - lastSent)) / 1000);
+    // Check 60-second persistent cooldown
+    const cooldownKey = `forgot_otp:${normalizedEmail}`;
+    const cooldown = await checkCooldown(cooldownKey);
+    if (!cooldown.allowed) {
       return NextResponse.json(
-        { success: false, error: `Vui lòng đợi ${remaining} giây trước khi yêu cầu mã mới.` },
+        { success: false, error: `Vui lòng đợi ${cooldown.waitSeconds} giây trước khi yêu cầu mã mới.` },
         { status: 429 }
       );
     }
 
-    // Generate 6-digit OTP
-    const otp = Math.floor(100000 + Math.random() * 900000).toString();
+    // Generate cryptographically secure 6-digit OTP and store only HMAC hash
+    const otp = generateSecureOtp(6);
+    const otpHash = await hashOtp(normalizedEmail, otp);
 
-    // Save in persistent store (D1 / Vercel DB / Memory) with 5-minute expiry
-    await savePasswordResetOtpPersistent(normalizedEmail, otp);
-    cooldownMap.set(normalizedEmail, now);
+    await savePasswordResetOtpPersistent(normalizedEmail, otpHash);
+    await setCooldown(cooldownKey, RESET_COOLDOWN_MS);
 
     // Send email
     const emailResult = await sendPasswordResetOtpEmail(normalizedEmail, otp, user.name);
@@ -81,10 +79,11 @@ export async function POST(request: NextRequest) {
       );
     }
 
+    const isDev = process.env.NODE_ENV !== "production";
     return NextResponse.json({
       success: true,
       message: `Mã OTP xác thực đã được gửi tới ${normalizedEmail}. Vui lòng kiểm tra hộp thư đến hoặc mục Spam.`,
-      devCode: emailResult.devCode,
+      ...(isDev && emailResult.devCode ? { devCode: emailResult.devCode } : {}),
     });
   } catch (err: any) {
     console.error("[FORGOT_PASSWORD_SEND_OTP_ERROR]:", err);

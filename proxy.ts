@@ -106,10 +106,7 @@ function isGoogleOrVerificationAgent(userAgent: string | null): boolean {
     return (
         lowerUA.includes('google') ||
         lowerUA.includes('googlebot') ||
-        lowerUA.includes('tag-assistant') ||
-        lowerUA.includes('tagassistant') ||
         lowerUA.includes('inspectiontool') ||
-        lowerUA.includes('analytics') ||
         lowerUA.includes('mediapartners-google') ||
         lowerUA.includes('adsbot') ||
         lowerUA.includes('feedfetcher')
@@ -473,7 +470,7 @@ export async function proxy(request: NextRequest) {
     }
 
     // Strip URL tracking parameters to ensure ISR cache hit
-    const isGoogleTesting = isGoogleOrVerificationAgent(userAgent) || url.searchParams.has('gtm_debug') || url.searchParams.has('_gl');
+    const isGoogleTesting = isGoogleOrVerificationAgent(userAgent);
     if (!isGoogleTesting) {
         const trackingParams = [
             'fbclid', 'gclid', 'wbraid', 'gbraid', 'ref', 'source',
@@ -524,7 +521,7 @@ export async function proxy(request: NextRequest) {
     response.headers.set('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=(), usb=(), interest-cohort=()');
     response.headers.set(
         'Content-Security-Policy',
-        "frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
+        "default-src 'self'; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://player.phimapi.com https://challenges.cloudflare.com; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: https: blob:; media-src 'self' https: blob:; worker-src 'self' blob:; connect-src 'self' https: wss: blob:; frame-src 'self' https:; frame-ancestors 'self'; object-src 'none'; base-uri 'self'; form-action 'self';"
     );
     response.headers.set('Vary', 'Accept-Encoding');
     

@@ -3,35 +3,31 @@
  * Verifies Turnstile tokens server-side with Cloudflare Siteverify API.
  */
 
-// Cloudflare dummy secret key for testing (always passes).
-const DEFAULT_TURNSTILE_SECRET = "1x0000000000000000000000000000000AA";
+function getTurnstileSecret(): string | undefined {
+  return (
+    process.env.TURNSTILE_SECRET_KEY?.trim() ||
+    (globalThis as { __ENV__?: Record<string, string> }).__ENV__?.TURNSTILE_SECRET_KEY?.trim() ||
+    undefined
+  );
+}
 
 export async function verifyTurnstileToken(
   token: string | null | undefined,
   remoteIp?: string
 ): Promise<{ success: boolean; error?: string }> {
-  // If user has adblocker that bypassed client script
-  if (token === "bypass_adblock") {
+  const secretKey = getTurnstileSecret();
+
+  // If Turnstile is not configured in the environment, skip enforcement cleanly
+  if (!secretKey) {
     return { success: true };
   }
 
-  const customSecret =
-    process.env.TURNSTILE_SECRET_KEY?.trim() ||
-    (globalThis as any)?.__ENV__?.TURNSTILE_SECRET_KEY?.trim();
-
-  // If no token provided
-  if (!token || typeof token !== "string" || !token.trim()) {
-    // If no custom secret is configured, allow graceful pass
-    if (!customSecret || process.env.NODE_ENV !== "production") {
-      return { success: true };
-    }
+  if (!token || typeof token !== "string" || !token.trim() || token.trim() === "bypass_adblock") {
     return {
       success: false,
       error: "Vui lòng hoàn tất xác thực chống bot Cloudflare Turnstile.",
     };
   }
-
-  const secretKey = customSecret || DEFAULT_TURNSTILE_SECRET;
 
   try {
     const formData = new URLSearchParams();
@@ -51,14 +47,15 @@ export async function verifyTurnstileToken(
 
     if (!res.ok) {
       console.warn("[TURNSTILE] Siteverify returned non-OK status:", res.status);
-      return { success: true }; // Graceful degradation so users aren't locked out if Cloudflare has network glitch
+      return {
+        success: false,
+        error: "Không thể xác thực Cloudflare Turnstile lúc này. Vui lòng thử lại.",
+      };
     }
 
     const outcome = (await res.json()) as {
       success: boolean;
       "error-codes"?: string[];
-      challenge_ts?: string;
-      hostname?: string;
     };
 
     if (outcome.success) {
@@ -72,7 +69,9 @@ export async function verifyTurnstileToken(
     };
   } catch (err) {
     console.error("[TURNSTILE] Error verifying token:", err);
-    // Graceful degradation
-    return { success: true };
+    return {
+      success: false,
+      error: "Lỗi kết nối tới dịch vụ xác thực Cloudflare Turnstile.",
+    };
   }
 }

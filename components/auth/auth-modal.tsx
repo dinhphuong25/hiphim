@@ -23,24 +23,24 @@ import BrandLogo from "@/components/ui/brand-logo";
 
 // Curated high-res verified posters for the 3-column cinematic collage (RoPhim Style)
 const COLLAGE_COL1 = [
-  "https://i0.wp.com/phimimg.com/uploads/movies/20260827/nguoi-nhen-khoi-dau-moi-poster.webp?w=320&strip=all", // Người Nhện
-  "https://i0.wp.com/phimimg.com/uploads/movies/20261026/quy-bat-hon-poster.webp?w=320&strip=all", // Quỷ Bắt Hồn
-  "https://i0.wp.com/phimimg.com/uploads/movies/20260830/yeu-het-long-chang-fanboy-poster.webp?w=320&strip=all", // Fanboy
-  "https://i0.wp.com/phimimg.com/uploads/movies/20261028/shaun-the-sheep-quai-la-ghe-nha-poster.webp?w=320&strip=all", // Shaun The Sheep
+  "https://phimimg.com/uploads/movies/20260827/nguoi-nhen-khoi-dau-moi-poster.webp", // Người Nhện
+  "https://phimimg.com/uploads/movies/20261026/quy-bat-hon-poster.webp", // Quỷ Bắt Hồn
+  "https://phimimg.com/uploads/movies/20260830/yeu-het-long-chang-fanboy-poster.webp", // Fanboy
+  "https://phimimg.com/uploads/movies/20261028/shaun-the-sheep-quai-la-ghe-nha-poster.webp", // Shaun The Sheep
 ];
 
 const COLLAGE_COL2 = [
-  "https://i0.wp.com/phimimg.com/uploads/movies/20260723/nu-hoang-nuoc-mat-poster.webp?w=320&strip=all", // Nữ Hoàng Nước Mắt
-  "https://i0.wp.com/phimimg.com/uploads/movies/20261030/duoi-day-ho-poster.webp?w=320&strip=all", // Dưới Đáy Hồ
-  "https://i0.wp.com/phimimg.com/uploads/movies/20261021/van-co-cua-co-ay-poster.webp?w=320&strip=all", // Ván Cờ Của Cô Ấy
-  "https://i0.wp.com/phimimg.com/uploads/movies/20260919/hope-vung-tu-dia-poster.webp?w=320&strip=all", // Hope
+  "https://phimimg.com/uploads/movies/20260723/nu-hoang-nuoc-mat-poster.webp", // Nữ Hoàng Nước Mắt
+  "https://phimimg.com/uploads/movies/20261030/duoi-day-ho-poster.webp", // Dưới Đáy Hồ
+  "https://phimimg.com/uploads/movies/20261021/van-co-cua-co-ay-poster.webp", // Ván Cờ Của Cô Ấy
+  "https://phimimg.com/uploads/movies/20260919/hope-vung-tu-dia-poster.webp", // Hope
 ];
 
 const COLLAGE_COL3 = [
-  "https://i0.wp.com/phimimg.com/uploads/movies/20260829/doraemon-nobita-va-lau-dai-duoi-day-bien-phien-ban-moi-poster.webp?w=320&strip=all", // Doraemon
-  "https://i0.wp.com/phimimg.com/uploads/movies/20260827/nguoi-nhen-khoi-dau-moi-poster.webp?w=320&strip=all", // Người Nhện
-  "https://i0.wp.com/phimimg.com/uploads/movies/20261026/quy-bat-hon-poster.webp?w=320&strip=all", // Quỷ Bắt Hồn
-  "https://i0.wp.com/phimimg.com/uploads/movies/20260723/nu-hoang-nuoc-mat-poster.webp?w=320&strip=all", // Nữ Hoàng Nước Mắt
+  "https://phimimg.com/uploads/movies/20260829/doraemon-nobita-va-lau-dai-duoi-day-bien-phien-ban-moi-poster.webp", // Doraemon
+  "https://phimimg.com/uploads/movies/20260827/nguoi-nhen-khoi-dau-moi-poster.webp", // Người Nhện
+  "https://phimimg.com/uploads/movies/20261026/quy-bat-hon-poster.webp", // Quỷ Bắt Hồn
+  "https://phimimg.com/uploads/movies/20260723/nu-hoang-nuoc-mat-poster.webp", // Nữ Hoàng Nước Mắt
 ];
 
 export default function AuthModal() {

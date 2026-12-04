@@ -949,7 +949,7 @@ function SidebarContent({
                   setIsAccountOpen(false);
                   await logout();
                   if (typeof window !== "undefined" && window.location.pathname.startsWith("/admin")) {
-                    window.location.href = "/";
+                    window.location.assign(`${window.location.origin}/`);
                   }
                 }}
                 className="w-full flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs font-semibold text-red-400 hover:text-red-300 hover:bg-red-500/10 transition-colors cursor-pointer"

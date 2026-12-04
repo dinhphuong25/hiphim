@@ -73,6 +73,13 @@ CREATE TABLE IF NOT EXISTS hiphim_site_config (
   data TEXT NOT NULL,
   updated_at INTEGER
 );
+
+CREATE TABLE IF NOT EXISTS hiphim_rate_limits (
+  key TEXT PRIMARY KEY,
+  count INTEGER NOT NULL DEFAULT 0,
+  reset_at INTEGER NOT NULL DEFAULT 0,
+  lock_until INTEGER NOT NULL DEFAULT 0
+);
 `;
 
 let _d1TablesEnsured = false;

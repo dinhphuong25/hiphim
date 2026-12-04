@@ -11,8 +11,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Trigger Movie Update & Cache Revalidation
+        env:
+          TARGET_URL: ${{ secrets.WEBSITE_URL || 'https://hiphim.one' }}
+          CRON_TOKEN: ${{ secrets.CRON_TOKEN }}
         run: |
-          TARGET_URL="${{ secrets.WEBSITE_URL || 'https://hiphim.one' }}"
-          SECRET_TOKEN="${{ secrets.CRON_TOKEN || 'hiphim_secret_2026' }}"
+          if [ -z "$CRON_TOKEN" ]; then
+            echo "CRON_TOKEN chưa được cấu hình trong GitHub Secrets — bỏ qua lượt đồng bộ."
+            exit 0
+          fi
           echo "Đang kích hoạt cập nhật cache tự động tới: $TARGET_URL"
-          curl -f -s -m 30 "$TARGET_URL/api/cron/auto-update?token=$SECRET_TOKEN" || echo "Gửi yêu cầu hoàn tất."
+          curl -f -s -m 30 -X POST -H "Authorization: Bearer $CRON_TOKEN" "$TARGET_URL/api/cron/auto-update" || echo "Gửi yêu cầu hoàn tất."

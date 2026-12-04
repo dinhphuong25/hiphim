@@ -48,15 +48,15 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
         priority: 0.9,
       },
       {
-        url: `${baseUrl}/favorites`,
-        lastModified: new Date(),
-        changeFrequency: "weekly",
-        priority: 0.6,
-      },
-      {
-        url: `${baseUrl}/recently`,
+        url: `${baseUrl}/bang-xep-hang`,
         lastModified: new Date(),
         changeFrequency: "daily",
+        priority: 0.9,
+      },
+      {
+        url: `${baseUrl}/tai-app`,
+        lastModified: new Date(),
+        changeFrequency: "monthly",
         priority: 0.7,
       },
     ];
@@ -78,9 +78,9 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       priority: 0.8,
     }));
 
-    // Movie watch pages — each movie gets indexed directly
+    // Movie detail pages — canonical SEO route for each movie
     const movieRoutes: MetadataRoute.Sitemap = allMovies.map((movie: any) => ({
-      url: `${baseUrl}/watch?slug=${movie.slug}`,
+      url: `${baseUrl}/phim/${movie.slug}`,
       lastModified: movie.modified_time ? new Date(movie.modified_time) : new Date(),
       changeFrequency: "weekly" as const,
       priority: 0.7,

@@ -3,16 +3,37 @@ export const STATIC_BLUR_DATA_URL =
 
 export const PLACEHOLDER_POSTER = "/placeholder.svg";
 
+const WP_PHOTON_PREFIX_RE = /^(?:https?:)?\/\/i[0-3]\.wp\.com\/+/i;
+const WP_PHOTON_PARAMS = ["strip", "w", "h", "resize", "fit", "quality", "ssl", "zoom"];
+
+function unwrapWpPhotonUrl(url: string): string {
+  if (!WP_PHOTON_PREFIX_RE.test(url)) return url;
+  const unwrapped = url.replace(WP_PHOTON_PREFIX_RE, "");
+  const withProtocol = /^https?:\/\//i.test(unwrapped)
+    ? unwrapped.replace(/^http:\/\//i, "https://")
+    : `https://${unwrapped}`;
+
+  try {
+    const parsed = new URL(withProtocol);
+    for (const param of WP_PHOTON_PARAMS) {
+      parsed.searchParams.delete(param);
+    }
+    return parsed.toString();
+  } catch {
+    return withProtocol.split("?")[0];
+  }
+}
+
 /**
  * Normalizes any movie image path into a full, valid HTTPS URL.
- * Prevents invalid concatenations like https://phimimg.com/danviet.vn/...
+ * Also unwraps legacy Automattic Photon (i0.wp.com) proxy URLs from saved data.
  */
 export function normalizeImageUrl(
   rawUrl?: string | null,
   cdnDomain = "https://phimimg.com"
 ): string {
   if (!rawUrl || typeof rawUrl !== "string") return "";
-  const trimmed = rawUrl.trim();
+  const trimmed = unwrapWpPhotonUrl(rawUrl.trim());
   if (!trimmed || trimmed === "null" || trimmed === "undefined") return "";
 
   if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
@@ -43,37 +64,20 @@ export function normalizeImageUrl(
 export type ImageVariantType = "poster" | "backdrop" | "thumb" | "card-wide";
 
 /**
- * Converts a normalized image URL into an ultra-fast, modern WebP/AVIF CDN edge URL.
- * Uses Automattic Edge Photon (i0.wp.com) which strips EXIF metadata and resizes
- * to exact viewport requirements, reducing payload by 90-98%.
+ * Returns a direct origin CDN image URL without third-party tracking proxies.
  */
 export function getOptimizedImageUrl(
   url: string,
-  type: ImageVariantType = "poster"
+  _type: ImageVariantType = "poster"
 ): string {
   if (!url || typeof url !== "string") return "";
 
-  // Normalize img.phimapi.com to phimimg.com for Automattic edge CDN compatibility
-  let normalizedUrl = url;
-  if (normalizedUrl.includes("img.phimapi.com/")) {
-    normalizedUrl = normalizedUrl.replace("img.phimapi.com", "phimimg.com");
+  const cleanUrl = unwrapWpPhotonUrl(url.trim());
+  if (cleanUrl.includes("img.phimapi.com/")) {
+    return cleanUrl.replace("img.phimapi.com", "phimimg.com");
   }
 
-  if (normalizedUrl.includes("phimimg.com/")) {
-    const clean = normalizedUrl.replace(/^https?:\/\//i, "");
-    let params = "strip=all";
-    if (type === "poster") {
-      params += "&w=340&quality=75";
-    } else if (type === "thumb") {
-      params += "&w=240&quality=70";
-    } else if (type === "card-wide") {
-      params += "&w=480&quality=75";
-    } else {
-      params += "&w=1280&quality=80";
-    }
-    return `https://i0.wp.com/${clean}?${params}`;
-  }
-  return url;
+  return cleanUrl;
 }
 
 /**
