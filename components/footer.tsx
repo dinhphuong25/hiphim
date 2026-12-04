@@ -93,10 +93,18 @@ function FooterComponent({ customFooterText }: FooterProps = {}) {
 
         {/* Bottom Row: Copyright & Organization Info */}
         <div className="text-center space-y-1">
-          <p className="text-[11px] sm:text-[11.5px] text-white/55 font-normal">
-            Được thành lập và phát triển bởi Hi Tech.
+          <p className="text-[12px] sm:text-[12.5px] text-white/90 font-bold tracking-tight">
+            Được thành lập bởi{" "}
+            <a
+              href="https://hitech.asia/"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="text-inherit no-underline hover:text-brand-green transition-colors"
+            >
+              Hi Tech
+            </a>
           </p>
-          <p className="text-[11.5px] sm:text-[12px] text-white/85 font-medium">
+          <p className="text-[11.5px] sm:text-[12px] text-white/65 font-medium">
             © 2026 Hi Phim. Toàn quyền được bảo lưu.
           </p>
         </div>

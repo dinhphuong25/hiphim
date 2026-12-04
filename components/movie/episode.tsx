@@ -154,12 +154,12 @@ function EpisodeComponent({
   return (
     <div className="flex flex-col gap-4 w-full">
       <div className="bg-[#0b0e0c]/90 backdrop-blur-md rounded-2xl border border-white/[0.05] p-5 flex flex-col gap-5 relative shadow-lg">
-        {/* Lưu ý quảng cáo chèn từ nguồn thứ 3 */}
+        {/* Lưu ý quảng cáo chèn từ nguồn cung cấp phim */}
         <div className="flex items-start gap-2.5 p-3 rounded-xl bg-amber-500/[0.08] border border-amber-500/20 text-zinc-300 text-[12px] leading-relaxed select-none">
           <Info className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
           <p className="text-zinc-300 text-[12px] leading-relaxed text-justify">
             <span className="font-bold text-amber-300 mr-1">Lưu ý:</span>
-            Quảng cáo trong video được chèn từ nguồn thứ 3. Hi Phim không quản lý và không chịu trách nhiệm về nội dung quảng cáo. Đội ngũ đã cố gắng gỡ bỏ quảng cáo, nếu vẫn còn mong mọi người thông cảm.
+            Quảng cáo trong video được chèn từ nguồn cung cấp phim. Hi Phim không quản lý và không chịu trách nhiệm về nội dung quảng cáo. Đội ngũ đã cố gắng gỡ bỏ quảng cáo, nếu vẫn còn mong mọi người thông cảm.
           </p>
         </div>
 
