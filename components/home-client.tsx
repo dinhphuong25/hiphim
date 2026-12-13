@@ -119,6 +119,7 @@ function HomeClientComponent({
           viewAllLink="/new-updates"
           variant="carousel"
           optimizeImages={true}
+          isAdmin={isAdmin}
         />
 
         {/* Section 02: Top 10 Thịnh Hành */}
@@ -129,6 +130,7 @@ function HomeClientComponent({
           viewAllLink="/?typeList=phim-bo"
           variant="top10"
           optimizeImages={true}
+          isAdmin={isAdmin}
         />
 
         {/* Section 03: Tiêu Điểm Phim Bộ (1 Large + 4 Small Grid) */}
@@ -140,6 +142,7 @@ function HomeClientComponent({
             viewAllLink="/?typeList=phim-bo"
             variant="featured"
             optimizeImages={true}
+            isAdmin={isAdmin}
           />
         )}
 
@@ -152,6 +155,7 @@ function HomeClientComponent({
             viewAllLink="/?typeList=phim-le"
             variant="grid"
             optimizeImages={true}
+            isAdmin={isAdmin}
           />
         )}
 
@@ -164,6 +168,7 @@ function HomeClientComponent({
             viewAllLink="/?typeList=hoat-hinh"
             variant="carousel"
             optimizeImages={true}
+            isAdmin={isAdmin}
           />
         )}
       </div>

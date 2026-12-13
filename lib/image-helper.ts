@@ -96,7 +96,7 @@ export function buildFirstPartyImageUrl(
     case "thumb":
       return `/_img?u=${encoded}&w=180&h=108&q=70&fit=cover`;
     case "poster":
-      return `/_img?u=${encoded}&w=360&q=78&fit=scale-down`;
+      return `/_img?u=${encoded}&w=280&q=75&fit=scale-down`;
     case "card-wide":
       return `/_img?u=${encoded}&w=768&q=78&fit=scale-down`;
     case "backdrop":

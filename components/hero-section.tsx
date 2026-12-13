@@ -46,6 +46,7 @@ interface HeroSectionProps {
   movies: HeroMovie[];
 }
 
+const INITIAL_SLIDE_DURATION = 14000;
 const AUTO_SLIDE_DURATION = 7000;
 
 function getAgeRating(movie: HeroMovie): string {
@@ -133,9 +134,12 @@ const ResilientHeroImage = memo(function ResilientHeroImage({
 
 function HeroSectionComponent({ movies }: HeroSectionProps) {
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [hasAdvancedOnce, setHasAdvancedOnce] = useState(false);
   const [isTransitioning, setIsTransitioning] = useState(false);
   const [isPaused, setIsPaused] = useState(false);
   const [showInfoModal, setShowInfoModal] = useState(false);
+
+  const slideDuration = hasAdvancedOnce ? AUTO_SLIDE_DURATION : INITIAL_SLIDE_DURATION;
 
   const { user, checkAuthOrPrompt, updateServerData } = useUserAuth();
 
@@ -163,6 +167,7 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
   const goTo = useCallback(
     (index: number) => {
       if (isTransitioning || index === currentIndex) return;
+      setHasAdvancedOnce(true);
       setIsTransitioning(true);
       setTimeout(() => {
         setCurrentIndex(index);
@@ -182,16 +187,16 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
     goTo((currentIndex - 1 + validMovies.length) % validMovies.length);
   }, [currentIndex, validMovies.length, goTo]);
 
-  // Auto-slide single timer
+  // Auto-slide single timer (longer first slide keeps Hero #1 locked as LCP)
   useEffect(() => {
     if (isPaused || validMovies.length <= 1) return;
 
     const timer = setTimeout(() => {
       next();
-    }, AUTO_SLIDE_DURATION);
+    }, slideDuration);
 
     return () => clearTimeout(timer);
-  }, [isPaused, next, validMovies.length, currentIndex]);
+  }, [isPaused, next, validMovies.length, currentIndex, slideDuration]);
 
   // Keyboard navigation
   useEffect(() => {
@@ -556,7 +561,7 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
                             style={{
                               animation: isPaused
                                 ? "none"
-                                : `heroSlideProgress ${AUTO_SLIDE_DURATION}ms linear forwards`,
+                                : `heroSlideProgress ${slideDuration}ms linear forwards`,
                             }}
                           />
                         </div>

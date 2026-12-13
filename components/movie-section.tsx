@@ -16,6 +16,7 @@ interface MovieSectionProps {
   variant?: "carousel" | "top10" | "featured" | "grid";
   emptyMessage?: string;
   optimizeImages?: boolean;
+  isAdmin?: boolean;
 }
 
 export const MovieSection = memo(function MovieSection({
@@ -25,10 +26,12 @@ export const MovieSection = memo(function MovieSection({
   viewAllLink,
   variant = "carousel",
   optimizeImages = false,
+  isAdmin,
 }: MovieSectionProps) {
   const filteredMovies = useMemo(() => filterHiddenMovies(movies || []), [movies]);
   const marqueeRef = useRef<HTMLDivElement>(null);
   const [isMarqueeInView, setIsMarqueeInView] = useState(false);
+  const [hasActivatedMarquee, setHasActivatedMarquee] = useState(false);
 
   // Pause Top 10 infinite marquee GPU animation whenever scrolled out of viewport
   useEffect(() => {
@@ -39,6 +42,9 @@ export const MovieSection = memo(function MovieSection({
     const obs = new IntersectionObserver(
       ([entry]) => {
         setIsMarqueeInView(entry.isIntersecting);
+        if (entry.isIntersecting) {
+          setHasActivatedMarquee(true);
+        }
       },
       { rootMargin: "120px 0px" }
     );
@@ -76,14 +82,17 @@ export const MovieSection = memo(function MovieSection({
         </Link>
       </div>
 
-      {/* Variant 1: Top 10 Magazine Layout (Viewport-Aware Marquee — 0% GPU burn when offscreen) */}
+      {/* Variant 1: Top 10 Magazine Layout (Viewport-Aware Marquee — clones duplicate set only when scrolled into view) */}
       {variant === "top10" && (
         <div ref={marqueeRef} className="flex items-center overflow-hidden pb-4 group/marquee relative w-full mask-edges">
           <div
             className="flex items-center gap-4 w-max animate-marquee hover:[animation-play-state:paused] transform-gpu"
             style={{ animationPlayState: isMarqueeInView ? "running" : "paused" }}
           >
-            {[...filteredMovies.slice(0, 10), ...filteredMovies.slice(0, 10)].map((movie, idx) => (
+            {(hasActivatedMarquee
+              ? [...filteredMovies.slice(0, 10), ...filteredMovies.slice(0, 10)]
+              : filteredMovies.slice(0, 10)
+            ).map((movie, idx) => (
               <div key={`${movie.slug}-${idx}`} className="w-[180px] sm:w-[210px] shrink-0">
                 <Top10Card
                   movie={movie}
@@ -139,7 +148,7 @@ export const MovieSection = memo(function MovieSection({
           {/* 4 Small Grid Cards Right (Responsive full-row alignment across all breakpoints) */}
           {filteredMovies.slice(1, 5).map((movie, idx) => (
             <div key={movie.slug} className={idx === 3 ? "col-span-1 lg:hidden xl:block" : "col-span-1"}>
-              <MovieCardEditorial movie={movie} optimizeImage={optimizeImages} />
+              <MovieCardEditorial movie={movie} optimizeImage={optimizeImages} isAdmin={isAdmin} />
             </div>
           ))}
         </div>
@@ -159,7 +168,7 @@ export const MovieSection = memo(function MovieSection({
                 : "";
             return (
               <div key={movie.slug} className={visibilityClass}>
-                <MovieCardEditorial movie={movie} optimizeImage={optimizeImages} />
+                <MovieCardEditorial movie={movie} optimizeImage={optimizeImages} isAdmin={isAdmin} />
               </div>
             );
           })}
@@ -171,7 +180,7 @@ export const MovieSection = memo(function MovieSection({
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4 lg:gap-5">
           {filteredMovies.slice(0, 12).map((movie, idx) => (
             <div key={movie.slug} className={idx >= 10 ? "xl:hidden 2xl:block" : ""}>
-              <MovieCardEditorial movie={movie} optimizeImage={optimizeImages} />
+              <MovieCardEditorial movie={movie} optimizeImage={optimizeImages} isAdmin={isAdmin} />
             </div>
           ))}
         </div>

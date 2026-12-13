@@ -41,6 +41,7 @@ const nextConfig: NextConfig = {
   },
 
   experimental: {
+    inlineCss: true,
     optimizePackageImports: [
       "lucide-react",
       "@radix-ui/react-dialog",

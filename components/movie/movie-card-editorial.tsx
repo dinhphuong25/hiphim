@@ -36,6 +36,7 @@ export interface MovieCardEditorialProps {
   hideFavoriteButton?: boolean;
   isHistoryCard?: boolean;
   optimizeImage?: boolean;
+  isAdmin?: boolean;
 }
 
 function formatShortWatchTime(sec: number): string {
@@ -112,11 +113,11 @@ export const MovieCardEditorial = memo(function MovieCardEditorial({
   hideFavoriteButton = false,
   isHistoryCard = false,
   optimizeImage = false,
+  isAdmin: isAdminProp,
 }: MovieCardEditorialProps) {
   const [candidateIndex, setCandidateIndex] = useState(0);
   const [hasError, setHasError] = useState(false);
-  const { user } = useUserAuth();
-  const isAdmin = Boolean(user && (user.role === "admin" || user.role === "superadmin")) || isClientAdmin();
+  const isAdmin = isAdminProp ?? isClientAdmin();
 
   useEffect(() => {
     setCandidateIndex(0);

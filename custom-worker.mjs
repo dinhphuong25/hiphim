@@ -16,7 +16,7 @@ const ALLOWED_IMAGE_HOSTS = new Set([
   "phim.nguonc.com",
 ]);
 
-const ALLOWED_WIDTHS = [180, 360, 768, 1280];
+const ALLOWED_WIDTHS = [180, 280, 360, 768, 1280];
 const ALLOWED_HEIGHTS = new Set([108]);
 const TRACKING_PARAMS = [
   "fbclid",
