@@ -15,6 +15,7 @@ interface MovieSectionProps {
   viewAllLink: string;
   variant?: "carousel" | "top10" | "featured" | "grid";
   emptyMessage?: string;
+  optimizeImages?: boolean;
 }
 
 export const MovieSection = memo(function MovieSection({
@@ -23,10 +24,11 @@ export const MovieSection = memo(function MovieSection({
   movies = [],
   viewAllLink,
   variant = "carousel",
+  optimizeImages = false,
 }: MovieSectionProps) {
   const filteredMovies = useMemo(() => filterHiddenMovies(movies || []), [movies]);
   const marqueeRef = useRef<HTMLDivElement>(null);
-  const [isMarqueeInView, setIsMarqueeInView] = useState(true);
+  const [isMarqueeInView, setIsMarqueeInView] = useState(false);
 
   // Pause Top 10 infinite marquee GPU animation whenever scrolled out of viewport
   useEffect(() => {
@@ -46,8 +48,13 @@ export const MovieSection = memo(function MovieSection({
 
   if (!filteredMovies || filteredMovies.length === 0) return null;
 
+  const sectionStyle =
+    indexNumber === "01"
+      ? undefined
+      : ({ contentVisibility: "auto", containIntrinsicSize: "auto 480px" } as const);
+
   return (
-    <section className="py-2 select-none" style={{ contentVisibility: "auto", containIntrinsicSize: "auto 450px" }}>
+    <section className="py-2 select-none" style={sectionStyle}>
       {/* Editorial Header */}
       <div className="flex items-center justify-between gap-4 mb-5">
         <div className="flex items-center gap-3 min-w-0">
@@ -78,7 +85,12 @@ export const MovieSection = memo(function MovieSection({
           >
             {[...filteredMovies.slice(0, 10), ...filteredMovies.slice(0, 10)].map((movie, idx) => (
               <div key={`${movie.slug}-${idx}`} className="w-[180px] sm:w-[210px] shrink-0">
-                <Top10Card movie={movie} rank={(idx % 10) + 1} lazy={idx >= 6} />
+                <Top10Card
+                  movie={movie}
+                  rank={(idx % 10) + 1}
+                  lazy={true}
+                  optimizeImage={optimizeImages}
+                />
               </div>
             ))}
           </div>
@@ -95,7 +107,7 @@ export const MovieSection = memo(function MovieSection({
               aria-label={`Xem phim tiêu điểm ${filteredMovies[0].name}`}
               className="relative w-full aspect-[4/3] rounded-xl overflow-hidden bg-cinema-surface border border-brand-green/30 group-hover:border-brand-green/60 transition-[transform,border-color,box-shadow] duration-200 group-hover:-translate-y-1.5 group-hover:scale-[1.015] shadow-xl group-hover:shadow-[0_10px_28px_rgba(32,214,107,0.22)] block"
             >
-              <FeaturedFocusImage movie={filteredMovies[0]} />
+              <FeaturedFocusImage movie={filteredMovies[0]} optimizeImage={optimizeImages} />
               <div className="absolute inset-0 bg-gradient-to-t from-cinema-bg via-transparent to-transparent opacity-80 group-hover:opacity-45 transition-opacity" />
 
               <span className="absolute top-3 left-3 z-10 px-2.5 py-1 rounded text-[10px] font-black bg-brand-green text-cinema-bg shadow-lg tracking-widest uppercase">
@@ -127,7 +139,7 @@ export const MovieSection = memo(function MovieSection({
           {/* 4 Small Grid Cards Right (Responsive full-row alignment across all breakpoints) */}
           {filteredMovies.slice(1, 5).map((movie, idx) => (
             <div key={movie.slug} className={idx === 3 ? "col-span-1 lg:hidden xl:block" : "col-span-1"}>
-              <MovieCardEditorial movie={movie} />
+              <MovieCardEditorial movie={movie} optimizeImage={optimizeImages} />
             </div>
           ))}
         </div>
@@ -147,7 +159,7 @@ export const MovieSection = memo(function MovieSection({
                 : "";
             return (
               <div key={movie.slug} className={visibilityClass}>
-                <MovieCardEditorial movie={movie} />
+                <MovieCardEditorial movie={movie} optimizeImage={optimizeImages} />
               </div>
             );
           })}
@@ -159,7 +171,7 @@ export const MovieSection = memo(function MovieSection({
         <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5 2xl:grid-cols-6 gap-3.5 sm:gap-4 lg:gap-5">
           {filteredMovies.slice(0, 12).map((movie, idx) => (
             <div key={movie.slug} className={idx >= 10 ? "xl:hidden 2xl:block" : ""}>
-              <MovieCardEditorial movie={movie} />
+              <MovieCardEditorial movie={movie} optimizeImage={optimizeImages} />
             </div>
           ))}
         </div>

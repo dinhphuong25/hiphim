@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useIsFavorite, toggleFavoriteStandalone } from "@/hooks/useLocalStorage";
 import { useUserAuth } from "@/context/user-auth-context";
-import { getMovieImageCandidates, STATIC_BLUR_DATA_URL } from "@/lib/image-helper";
+import { getMovieImageCandidates } from "@/lib/image-helper";
 import { recordMovieReferrer } from "@/lib/navigation-history";
 import { isVietnameseSlug, isVietnameseMovie, openVietnamCopyrightModal, isClientAdmin } from "@/lib/vietnam-copyright";
 
@@ -35,6 +35,7 @@ export interface MovieCardEditorialProps {
   priority?: boolean;
   hideFavoriteButton?: boolean;
   isHistoryCard?: boolean;
+  optimizeImage?: boolean;
 }
 
 function formatShortWatchTime(sec: number): string {
@@ -110,6 +111,7 @@ export const MovieCardEditorial = memo(function MovieCardEditorial({
   priority = false,
   hideFavoriteButton = false,
   isHistoryCard = false,
+  optimizeImage = false,
 }: MovieCardEditorialProps) {
   const [candidateIndex, setCandidateIndex] = useState(0);
   const [hasError, setHasError] = useState(false);
@@ -122,8 +124,8 @@ export const MovieCardEditorial = memo(function MovieCardEditorial({
   }, [movie?.poster_url, movie?.thumb_url, movie?.slug]);
 
   const candidates = useMemo(
-    () => getMovieImageCandidates(movie, "poster"),
-    [movie?.thumb_url, movie?.poster_url]
+    () => getMovieImageCandidates(movie, "poster", { optimize: optimizeImage }),
+    [movie?.thumb_url, movie?.poster_url, optimizeImage]
   );
 
   if (!movie || !movie.slug) return null;
@@ -226,8 +228,6 @@ export const MovieCardEditorial = memo(function MovieCardEditorial({
               fill
               priority={priority}
               loading={priority ? "eager" : "lazy"}
-              placeholder="blur"
-              blurDataURL={STATIC_BLUR_DATA_URL}
               sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
               quality={75}
               decoding="async"

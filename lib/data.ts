@@ -19,9 +19,28 @@ function withMemCache<T>(
   key: string,
   ttlMs: number,
   fetcher: () => Promise<T>,
-  isEmpty?: (val: T) => boolean
+  isEmpty?: (val: T) => boolean,
+  useKv: boolean = false
 ): Promise<T> {
-  return withEdgeCache(key, ttlMs, fetcher, isEmpty);
+  return withEdgeCache(key, ttlMs, fetcher, isEmpty, 12, useKv);
+}
+
+/** Ultra-slim card payload specifically for Homepage RSC serialization */
+export function slimHomeCardMovie(m: any): any {
+  if (!m || typeof m !== "object") return m;
+  return {
+    slug: m.slug,
+    name: m.name,
+    origin_name: m.origin_name,
+    thumb_url: m.thumb_url,
+    poster_url: m.poster_url,
+    year: m.year,
+    quality: m.quality,
+    lang: m.lang,
+    episode_current: m.episode_current,
+    imdb: m.imdb?.rating ? { rating: m.imdb.rating } : undefined,
+    tmdb: m.tmdb?.vote_average ? { vote_average: m.tmdb.vote_average } : undefined,
+  };
 }
 
 function slimCardMovie(m: any): any {
@@ -65,15 +84,15 @@ function slimHeroMovie(m: any): any {
   };
 }
 
-/** Categories cached 24h */
+/** Categories cached 24h (Global KV backed) */
 export const getCachedCategories = () =>
-  withMemCache("categories", 86400_000, () => api.listCategories());
+  withMemCache("categories", 86400_000, () => api.listCategories(), undefined, true);
 
-/** Countries cached 24h */
+/** Countries cached 24h (Global KV backed) */
 export const getCachedCountries = () =>
-  withMemCache("countries", 86400_000, () => api.listCountries());
+  withMemCache("countries", 86400_000, () => api.listCountries(), undefined, true);
 
-/** Multiple Featured movies cached 30m with full detailed metadata */
+/** Multiple Featured movies cached 30m with full detailed metadata (Global KV backed) */
 export const getCachedFeaturedMovies = async () => {
   let slugs = TRENDING_FEATURED_SLUGS;
   let autoPin = true;
@@ -92,11 +111,12 @@ export const getCachedFeaturedMovies = async () => {
     }
   } catch {}
 
-  const memKey = `featured-v9:${slugs.join(",")}:${autoPin}:${autoPinLimit}`;
+  const memKey = `featured-v10:${slugs.join(",")}:${autoPin}:${autoPinLimit}`;
   return withMemCache(memKey, 1800_000, async () => {
     try {
+      // Avoid sequential waterfall against getCachedNewUpdates when curated slugs already fill the hero
       let extraSlugs: string[] = [];
-      if (autoPin) {
+      if (autoPin && slugs.length < 6) {
         try {
           const newMovies = await getCachedNewUpdates();
           if (Array.isArray(newMovies) && newMovies.length > 0) {
@@ -108,7 +128,7 @@ export const getCachedFeaturedMovies = async () => {
         } catch {}
       }
 
-      const combinedSlugs = Array.from(new Set([...slugs, ...extraSlugs])).slice(0, 8);
+      const combinedSlugs = Array.from(new Set([...slugs, ...extraSlugs])).slice(0, 7);
       const spiderPos = combinedSlugs.indexOf("nguoi-nhen-khoi-dau-moi");
       if (spiderPos > 0) {
         combinedSlugs.splice(spiderPos, 1);
@@ -134,7 +154,7 @@ export const getCachedFeaturedMovies = async () => {
     } catch {
       return [];
     }
-  });
+  }, undefined, true);
 };
 
 /** Single featured movie fallback */
@@ -143,27 +163,27 @@ export const getCachedFeaturedMovie = async () => {
   return movies[0] || null;
 };
 
-/** New updates cached 60 seconds for instant fresh movies - Multi-page deep fetch */
+/** New updates cached 5 minutes (Global KV backed, matches ISR revalidate=300) */
 export const getCachedNewUpdates = () =>
-  withMemCache("new-updates-v6", 60_000, async () => {
+  withMemCache("new-updates-v7", 300_000, async () => {
     try {
       const [movies] = await api.newAddingMultiPage(2, 24);
       return filterHiddenMovies((movies as any[]) ?? []).slice(0, 24).map(slimCardMovie);
     } catch {
       return [];
     }
-  });
+  }, undefined, true);
 
-/** Topic movies cached 1h */
+/** Topic movies cached 1h (Global KV backed) */
 export const getCachedTopicMovies = (slug: string, limit: number = 12) =>
-  withMemCache(`topic-movies-v2:${slug}:${limit}`, 3600_000, async () => {
+  withMemCache(`topic-movies-v3:${slug}:${limit}`, 3600_000, async () => {
     try {
       const items = await api.getTopicItems(slug, limit);
       return filterHiddenMovies(items || []).map(slimCardMovie);
     } catch {
       return [];
     }
-  });
+  }, undefined, true);
 
 export type RankingPeriod = "day" | "week" | "month" | "views" | "rating";
 

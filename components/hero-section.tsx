@@ -18,7 +18,7 @@ import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useIsFavorite, toggleFavoriteStandalone } from "@/hooks/useLocalStorage";
 import { useUserAuth } from "@/context/user-auth-context";
-import { getMovieImageCandidates, STATIC_BLUR_DATA_URL } from "@/lib/image-helper";
+import { getMovieImageCandidates } from "@/lib/image-helper";
 
 interface HeroMovie {
   slug: string;
@@ -94,7 +94,7 @@ const ResilientHeroImage = memo(function ResilientHeroImage({
   className?: string;
 }) {
   const candidates = useMemo(
-    () => getMovieImageCandidates(movie, type),
+    () => getMovieImageCandidates(movie, type, { optimize: true }),
     [movie?.thumb_url, movie?.poster_url, type]
   );
   const [idx, setIdx] = useState(0);
@@ -121,8 +121,6 @@ const ResilientHeroImage = memo(function ResilientHeroImage({
       fill
       loading="lazy"
       decoding="async"
-      placeholder="blur"
-      blurDataURL={STATIC_BLUR_DATA_URL}
       sizes={sizes}
       className={className}
       onError={() => {
@@ -144,14 +142,14 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
   const validMovies = useMemo(() => {
     return (movies || [])
       .filter((m) => m?.thumb_url || m?.poster_url)
-      .slice(0, 10);
+      .slice(0, 7);
   }, [movies]);
 
   const current = validMovies[currentIndex] || validMovies[0];
   const isCurrentFav = useIsFavorite(current?.slug);
 
   const backdropCandidates = useMemo(
-    () => getMovieImageCandidates(current, "backdrop"),
+    () => getMovieImageCandidates(current, "backdrop", { optimize: true }),
     [current]
   );
   const [backdropIdx, setBackdropIdx] = useState(0);
@@ -232,20 +230,18 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
     touchEndXRef.current = null;
   };
 
-  const mobileThumbContainerRef = useRef<HTMLDivElement>(null);
-  const desktopThumbContainerRef = useRef<HTMLDivElement>(null);
+  const thumbContainerRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    for (const container of [mobileThumbContainerRef.current, desktopThumbContainerRef.current]) {
-      if (!container || container.offsetWidth === 0) continue;
-      const activeEl = container.children[currentIndex] as HTMLElement;
-      if (activeEl) {
-        const scrollLeft =
-          activeEl.offsetLeft -
-          container.offsetWidth / 2 +
-          activeEl.offsetWidth / 2;
-        container.scrollTo({ left: Math.max(0, scrollLeft), behavior: "smooth" });
-      }
+    const container = thumbContainerRef.current;
+    if (!container || container.offsetWidth === 0) return;
+    const activeEl = container.children[currentIndex] as HTMLElement;
+    if (activeEl) {
+      const scrollLeft =
+        activeEl.offsetLeft -
+        container.offsetWidth / 2 +
+        activeEl.offsetWidth / 2;
+      container.scrollTo({ left: Math.max(0, scrollLeft), behavior: "smooth" });
     }
   }, [currentIndex]);
 
@@ -317,7 +313,7 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
   return (
     <>
       <section
-        className="relative w-full overflow-hidden select-none bg-cinema-bg touch-pan-y min-h-0 sm:min-h-[clamp(560px,68vh,680px)]"
+        className="relative w-full overflow-hidden select-none bg-cinema-bg touch-pan-y min-h-[438px] sm:min-h-[clamp(560px,68vh,680px)]"
         onMouseEnter={() => setIsPaused(true)}
         onMouseLeave={() => setIsPaused(false)}
         onTouchStart={handleTouchStart}
@@ -369,7 +365,7 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
         </div>
 
         {/* 2. Main Content Container */}
-        <div className="relative z-20 h-full w-full px-3.5 sm:px-6 lg:px-6 xl:px-8 flex flex-col justify-start lg:justify-center pt-20 sm:pt-24 lg:pt-24 pb-2 sm:pb-8 min-h-0 sm:min-h-[inherit]">
+        <div className="relative z-20 h-full w-full px-3.5 sm:px-6 lg:px-6 xl:px-8 flex flex-col justify-start lg:justify-center pt-20 sm:pt-24 lg:pt-24 pb-2 sm:pb-8 min-h-[438px] sm:min-h-[inherit]">
           <div className="w-full max-w-xl lg:max-w-2xl space-y-3.5 sm:space-y-4 relative z-30">
             {/* Top Trending Ribbon Badge */}
             <div className="flex items-center gap-2">
@@ -511,69 +507,23 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
                 <Info className="w-4.5 h-4.5 text-white/80" />
               </button>
             </div>
-
-            {/* Mobile Thumbnails Row */}
-            <div className="sm:hidden pt-2 w-full">
-              <div
-                ref={mobileThumbContainerRef}
-                className="flex items-center gap-2 overflow-x-auto scrollbar-none pb-0"
-              >
-                {validMovies.map((movie, idx) => {
-                  const isActive = idx === currentIndex;
-                  return (
-                    <button
-                      key={movie.slug}
-                      type="button"
-                      onClick={() => goTo(idx)}
-                      className={cn(
-                        "relative w-20 h-12 rounded-lg overflow-hidden shrink-0 border transition-all duration-200 text-left",
-                        isActive
-                          ? "ring-2 ring-brand-green border-brand-green opacity-100 scale-102 shadow-[0_0_12px_rgba(32,214,107,0.4)]"
-                          : "border-white/20 opacity-55 hover:opacity-100"
-                      )}
-                    >
-                      <ResilientHeroImage
-                        movie={movie}
-                        type="thumb"
-                        alt={movie.name}
-                        sizes="80px"
-                        className="object-cover"
-                      />
-                      {isActive && (
-                        <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/60 overflow-hidden">
-                          <div
-                            key={`hero-progress-m-${currentIndex}`}
-                            className="h-full bg-brand-green"
-                            style={{
-                              animation: isPaused
-                                ? "none"
-                                : `heroSlideProgress ${AUTO_SLIDE_DURATION}ms linear forwards`,
-                            }}
-                          />
-                        </div>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
           </div>
 
-          {/* 3. Bottom-Right Mini Preview Carousel Strip (Desktop) */}
+          {/* 3. Unified Responsive Mini Preview Carousel Strip (Single DOM tree for Mobile + Desktop) */}
           {validMovies.length > 1 && (
-            <div className="hidden sm:flex absolute bottom-8 right-6 lg:right-12 z-30 items-center gap-2 max-w-[55%] xl:max-w-[48%] bg-[#0B100E]/90 backdrop-blur-sm p-2 rounded-2xl border border-white/10 shadow-[0_12px_32px_rgba(0,0,0,0.75)]">
+            <div className="pt-3.5 sm:pt-2 w-full sm:w-auto sm:flex sm:absolute sm:bottom-8 sm:right-6 lg:right-12 z-30 flex items-center gap-2 sm:max-w-[55%] xl:max-w-[48%] sm:bg-[#0B100E]/90 sm:backdrop-blur-sm sm:p-2 sm:rounded-2xl sm:border sm:border-white/10 sm:shadow-[0_12px_32px_rgba(0,0,0,0.75)]">
               <button
                 type="button"
                 onClick={prev}
                 aria-label="Phim trước"
-                className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-brand-green hover:text-black hover:border-brand-green border border-white/15 flex items-center justify-center text-white/80 transition-all active:scale-90 cursor-pointer shrink-0"
+                className="hidden sm:flex w-7 h-7 rounded-full bg-white/[0.08] hover:bg-brand-green hover:text-black hover:border-brand-green border border-white/15 items-center justify-center text-white/80 transition-all active:scale-90 cursor-pointer shrink-0"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
 
               <div
-                ref={desktopThumbContainerRef}
-                className="flex items-center gap-2 overflow-x-auto scrollbar-none py-1 px-0.5"
+                ref={thumbContainerRef}
+                className="flex items-center gap-2 overflow-x-auto scrollbar-none py-0 sm:py-1 sm:px-0.5 w-full sm:w-auto"
               >
                 {validMovies.map((movie, idx) => {
                   const isActive = idx === currentIndex;
@@ -583,10 +533,10 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
                       type="button"
                       onClick={() => goTo(idx)}
                       className={cn(
-                        "group relative w-20 lg:w-22 xl:w-26 h-12 lg:h-13 xl:h-15 rounded-xl overflow-hidden shrink-0 border transition-all duration-200 cursor-pointer",
+                        "group relative w-20 lg:w-22 xl:w-26 h-12 lg:h-13 xl:h-15 rounded-lg sm:rounded-xl overflow-hidden shrink-0 border transition-all duration-200 cursor-pointer text-left bg-cinema-surface",
                         isActive
-                          ? "ring-2 ring-brand-green border-brand-green opacity-100 scale-105 shadow-[0_0_14px_rgba(32,214,107,0.4)] z-10"
-                          : "border-white/15 opacity-55 hover:opacity-100 hover:scale-102"
+                          ? "ring-2 ring-brand-green border-brand-green opacity-100 scale-102 sm:scale-105 shadow-[0_0_12px_rgba(32,214,107,0.4)] z-10"
+                          : "border-white/20 sm:border-white/15 opacity-55 hover:opacity-100 sm:hover:scale-102"
                       )}
                       title={movie.name}
                     >
@@ -601,7 +551,7 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
                       {isActive && (
                         <div className="absolute bottom-0 left-0 right-0 h-1 bg-black/60 overflow-hidden">
                           <div
-                            key={`hero-progress-d-${currentIndex}`}
+                            key={`hero-progress-${currentIndex}`}
                             className="h-full bg-brand-green"
                             style={{
                               animation: isPaused
@@ -620,7 +570,7 @@ function HeroSectionComponent({ movies }: HeroSectionProps) {
                 type="button"
                 onClick={next}
                 aria-label="Phim tiếp theo"
-                className="w-7 h-7 rounded-full bg-white/[0.08] hover:bg-brand-green hover:text-black hover:border-brand-green border border-white/15 flex items-center justify-center text-white/80 transition-all active:scale-90 cursor-pointer shrink-0"
+                className="hidden sm:flex w-7 h-7 rounded-full bg-white/[0.08] hover:bg-brand-green hover:text-black hover:border-brand-green border border-white/15 items-center justify-center text-white/80 transition-all active:scale-90 cursor-pointer shrink-0"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>

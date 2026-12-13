@@ -63,6 +63,48 @@ export function normalizeImageUrl(
 
 export type ImageVariantType = "poster" | "backdrop" | "thumb" | "card-wide";
 
+const FIRST_PARTY_OPTIMIZE_HOSTS = new Set([
+  "phimimg.com",
+  "img.phimapi.com",
+  "img.ophim.live",
+  "img.ophim1.com",
+  "img.ophim.cc",
+  "img.ophim5.com",
+  "phim.nguonc.com",
+]);
+
+/**
+ * Builds a first-party Edge Image Transformer URL (`/_img?...`) on hiphim.one.
+ * Uses strict quantized presets (180/360/768/1280) with zero third-party trackers.
+ */
+export function buildFirstPartyImageUrl(
+  url: string,
+  type: ImageVariantType = "poster"
+): string | null {
+  if (!url || !url.startsWith("https://")) return null;
+  try {
+    const parsed = new URL(url);
+    if (!FIRST_PARTY_OPTIMIZE_HOSTS.has(parsed.hostname.toLowerCase())) {
+      return null;
+    }
+  } catch {
+    return null;
+  }
+
+  const encoded = encodeURIComponent(url);
+  switch (type) {
+    case "thumb":
+      return `/_img?u=${encoded}&w=180&h=108&q=70&fit=cover`;
+    case "poster":
+      return `/_img?u=${encoded}&w=360&q=78&fit=scale-down`;
+    case "card-wide":
+      return `/_img?u=${encoded}&w=768&q=78&fit=scale-down`;
+    case "backdrop":
+    default:
+      return `/_img?u=${encoded}&w=1280&q=78&fit=scale-down`;
+  }
+}
+
 /**
  * Returns a direct origin CDN image URL without third-party tracking proxies.
  */
@@ -82,18 +124,20 @@ export function getOptimizedImageUrl(
 
 /**
  * Returns prioritized list of candidate URLs for a movie image.
- * - poster: portrait 2:3 vertical poster
- * - backdrop: widescreen 16:9 hero backdrop (1440px)
- * - card-wide: horizontal 16:9 card thumbnail (480px)
- * - thumb: small 240px carousel thumbnail
+ * - poster: portrait 2:3 vertical poster (360px when optimized)
+ * - backdrop: widescreen 16:9 hero backdrop (1280px when optimized)
+ * - card-wide: horizontal 4:3/16:9 featured card (768px when optimized)
+ * - thumb: small 180x108 hero carousel thumbnail (when optimized)
  */
 export function getMovieImageCandidates(
   movie?: { thumb_url?: string | null; poster_url?: string | null } | null,
-  type: ImageVariantType = "poster"
+  type: ImageVariantType = "poster",
+  options?: { optimize?: boolean }
 ): string[] {
   if (!movie) return [];
 
   const isPoster = type === "poster";
+  const shouldOptimize = Boolean(options?.optimize);
 
   const pStr = (movie.poster_url || "").toLowerCase();
   const tStr = (movie.thumb_url || "").toLowerCase();
@@ -124,6 +168,15 @@ export function getMovieImageCandidates(
       }
 
       const optimized = getOptimizedImageUrl(normalized, type);
+      const preferredOrigin = optimized || normalized;
+
+      if (shouldOptimize) {
+        const edgeUrl = buildFirstPartyImageUrl(preferredOrigin, type);
+        if (edgeUrl && !candidates.includes(edgeUrl)) {
+          candidates.push(edgeUrl);
+        }
+      }
+
       if (optimized && optimized !== normalized && !candidates.includes(optimized)) {
         candidates.push(optimized);
       }

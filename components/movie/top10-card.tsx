@@ -4,7 +4,7 @@ import { useState, useMemo, memo } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Play, Film } from "lucide-react";
-import { getMovieImageCandidates, STATIC_BLUR_DATA_URL } from "@/lib/image-helper";
+import { getMovieImageCandidates } from "@/lib/image-helper";
 import { recordMovieReferrer } from "@/lib/navigation-history";
 
 interface Top10CardProps {
@@ -18,15 +18,21 @@ interface Top10CardProps {
   };
   rank: number; // 1 to 10
   lazy?: boolean;
+  optimizeImage?: boolean;
 }
 
-export const Top10Card = memo(function Top10Card({ movie, rank, lazy = true }: Top10CardProps) {
+export const Top10Card = memo(function Top10Card({
+  movie,
+  rank,
+  lazy = true,
+  optimizeImage = false,
+}: Top10CardProps) {
   const [candidateIndex, setCandidateIndex] = useState(0);
   const [hasError, setHasError] = useState(false);
 
   const candidates = useMemo(
-    () => getMovieImageCandidates(movie, "poster"),
-    [movie?.thumb_url, movie?.poster_url]
+    () => getMovieImageCandidates(movie, "poster", { optimize: optimizeImage }),
+    [movie?.thumb_url, movie?.poster_url, optimizeImage]
   );
 
   const currentSrc = !hasError && candidates.length > 0 ? candidates[candidateIndex] : null;
@@ -63,8 +69,6 @@ export const Top10Card = memo(function Top10Card({ movie, rank, lazy = true }: T
             decoding="async"
             sizes="(max-width: 640px) 45vw, 20vw"
             quality={75}
-            placeholder="blur"
-            blurDataURL={STATIC_BLUR_DATA_URL}
             onError={handleImageError}
             className="object-cover group-hover:scale-105 transition-transform duration-300"
           />

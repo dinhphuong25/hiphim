@@ -100,10 +100,10 @@ function HomeClientComponent({
   }, [initialTopicsWithMovies, topicsData, isAdmin]);
 
   return (
-    <main className="pb-6 sm:pb-8">
+    <div className="pb-6 sm:pb-8">
       {/* Hero Section (Asymmetric Editorial Layout) */}
       {heroMoviesList.length > 0 && (
-        <HeroSection movies={heroMoviesList} />
+        <HeroSection movies={heroMoviesList.slice(0, 7)} />
       )}
 
       {/* Main Content Area */}
@@ -118,6 +118,7 @@ function HomeClientComponent({
           movies={displayMovies}
           viewAllLink="/new-updates"
           variant="carousel"
+          optimizeImages={true}
         />
 
         {/* Section 02: Top 10 Thịnh Hành */}
@@ -127,6 +128,7 @@ function HomeClientComponent({
           movies={displayMovies}
           viewAllLink="/?typeList=phim-bo"
           variant="top10"
+          optimizeImages={true}
         />
 
         {/* Section 03: Tiêu Điểm Phim Bộ (1 Large + 4 Small Grid) */}
@@ -137,6 +139,7 @@ function HomeClientComponent({
             movies={displayTopicsMap["phim-bo"]}
             viewAllLink="/?typeList=phim-bo"
             variant="featured"
+            optimizeImages={true}
           />
         )}
 
@@ -148,6 +151,7 @@ function HomeClientComponent({
             movies={displayTopicsMap["phim-le"]}
             viewAllLink="/?typeList=phim-le"
             variant="grid"
+            optimizeImages={true}
           />
         )}
 
@@ -159,10 +163,11 @@ function HomeClientComponent({
             movies={displayTopicsMap["hoat-hinh"]}
             viewAllLink="/?typeList=hoat-hinh"
             variant="carousel"
+            optimizeImages={true}
           />
         )}
       </div>
-    </main>
+    </div>
   );
 }
 

@@ -281,7 +281,7 @@ function syncCloudHistoryToLocalEpisodeStorage(historyList: any[]) {
 
 export function UserAuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [authModalMode, setAuthModalMode] = useState<"login" | "register" | "otp">("login");
   const [pendingEmail, setPendingEmail] = useState("");
@@ -512,7 +512,7 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
       } catch {}
 
       if (!cachedUserId) {
-        setLoading(true);
+        // Keep loading=false for anonymous visitors to prevent header button flicker and hydration thrash
       }
 
       const initFavVer = favMutationVersionRef.current;
@@ -628,7 +628,24 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
   }, [syncWithServer]);
 
   useEffect(() => {
-    fetchCurrentUser();
+    // If cached profile exists, verify session immediately in background;
+    // for anonymous visitors, defer /api/auth/me until idle so it never blocks LCP/TBT.
+    let hasCached = false;
+    try {
+      hasCached = Boolean(localStorage.getItem(CACHED_USER_KEY));
+    } catch {}
+
+    if (hasCached) {
+      fetchCurrentUser();
+      return;
+    }
+
+    if (typeof window !== "undefined" && "requestIdleCallback" in window) {
+      const id = (window as any).requestIdleCallback(() => fetchCurrentUser(), { timeout: 1800 });
+      return () => (window as any).cancelIdleCallback?.(id);
+    }
+    const timer = setTimeout(() => fetchCurrentUser(), 600);
+    return () => clearTimeout(timer);
   }, [fetchCurrentUser]);
 
   // --- Real-time Cloud Sync & Ban Heartbeat ---

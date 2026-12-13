@@ -86,7 +86,9 @@ function AppShellComponent({ children }: AppShellProps) {
 
       {/* Dynamic Right-side Content Container */}
       <main id="main-content" tabIndex={-1} className="min-h-screen lg:pl-[268px] flex flex-col outline-none">
-        {children}
+        <div className="flex-1 min-h-screen">
+          {children}
+        </div>
 
         {/* Global Footer Card matching Hi Download (hidden on movie detail pages) */}
         {showFooter && <Footer />}

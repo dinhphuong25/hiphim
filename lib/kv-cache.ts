@@ -114,18 +114,46 @@ async function writeToEdgeCacheApi<T>(
   } catch {}
 }
 
+async function readFromKvCache<T>(key: string): Promise<EdgeCacheEnvelope<T> | null> {
+  const kv = await getKVBinding();
+  if (!kv) return null;
+  try {
+    const parsed = (await kv.get(`data:${key}`, "json")) as EdgeCacheEnvelope<T> | null;
+    if (parsed && parsed.v !== undefined && typeof parsed.exp === "number") {
+      return parsed;
+    }
+  } catch {}
+  return null;
+}
+
+async function writeToKvCache<T>(
+  key: string,
+  value: T,
+  expiresAt: number,
+  staleUntil: number
+): Promise<void> {
+  const kv = await getKVBinding();
+  if (!kv) return;
+  try {
+    const ttlSec = Math.max(60, Math.floor((staleUntil - Date.now()) / 1000));
+    const envelope: EdgeCacheEnvelope<T> = { v: value, exp: expiresAt, stale: staleUntil };
+    await kv.put(`data:${key}`, JSON.stringify(envelope), { expirationTtl: ttlSec });
+  } catch {}
+}
+
 /**
  * 3-Tier Edge Cache Helper with Stale-While-Revalidate (< 10ms response time at Edge)
  * 1. L1 Isolate Memory Cache (~0.1ms)
  * 2. L2 Cloudflare Edge Cache API `caches.default` (~2-8ms across isolates)
- * 3. Background refresh via Cloudflare `ctx.waitUntil` so users never wait on slow upstream APIs
+ * 3. L3 Cloudflare Global KV (optional `useKv: true` for hot global keys on cold PoPs)
  */
 export async function withEdgeCache<T>(
   key: string,
   ttlMs: number,
   fetcher: () => Promise<T>,
   isEmpty?: (val: T) => boolean,
-  staleMultiplier: number = 12
+  staleMultiplier: number = 12,
+  useKv: boolean = false
 ): Promise<T> {
   const now = Date.now();
   const mem = memoryFallback.get(key);
@@ -147,6 +175,9 @@ export async function withEdgeCache<T>(
             const stale = curNow + Math.max(ttlMs * staleMultiplier, 3600_000);
             setMemoryEntry(key, res, exp, stale);
             runInBackground(writeToEdgeCacheApi(key, res, exp, stale));
+            if (useKv) {
+              runInBackground(writeToKvCache(key, res, exp, stale));
+            }
           }
           return res;
         })
@@ -176,12 +207,28 @@ export async function withEdgeCache<T>(
     return edgeHit.v;
   }
 
-  // 4. Cold Miss: Fetch upstream with deduplication and fallback to any expired data on error
+  // 4. L3 Cloudflare Global KV (for hot homepage/catalog keys on brand-new cold PoPs)
+  let kvHit: EdgeCacheEnvelope<T> | null = null;
+  if (useKv) {
+    kvHit = await readFromKvCache<T>(key);
+    if (kvHit && now < kvHit.stale) {
+      setMemoryEntry(key, kvHit.v, kvHit.exp, kvHit.stale);
+      runInBackground(writeToEdgeCacheApi(key, kvHit.v, kvHit.exp, kvHit.stale));
+      if (now < kvHit.exp) {
+        return kvHit.v;
+      }
+      runInBackground(triggerRefresh());
+      return kvHit.v;
+    }
+  }
+
+  // 5. Cold Miss: Fetch upstream with deduplication and fallback to any expired data on error
   try {
     return await triggerRefresh();
   } catch (err) {
     if (mem) return mem.value as T;
     if (edgeHit) return edgeHit.v;
+    if (kvHit) return kvHit.v;
     throw err;
   }
 }

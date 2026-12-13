@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useRef, startTransition, Suspense, memo } from "react";
 import Link from "next/link";
 import Image from "next/image";
+import dynamic from "next/dynamic";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { useUserAuth } from "@/context/user-auth-context";
 import { toast } from "sonner";
@@ -49,10 +50,14 @@ import { openVietnamCopyrightModal, isClientAdmin } from "@/lib/vietnam-copyrigh
 import { sortCategoriesByPopularity, POPULAR_CATEGORIES } from "@/lib/categories";
 import CategoryIcon from "@/components/ui/category-icon";
 import { instantMovieStore } from "@/lib/instant-movie-store";
-import MobileExploreSheet from "@/components/navigation/mobile-explore-sheet";
 import BrandLogo from "@/components/ui/brand-logo";
 import { useNavigationTab } from "@/context/navigation-tab-context";
 import { SidebarAnimatedIcon, type SidebarIconType } from "@/components/ui/animated-sidebar-icons";
+
+const MobileExploreSheet = dynamic(
+  () => import("@/components/navigation/mobile-explore-sheet"),
+  { ssr: false }
+);
 
 interface SidebarProps {
   categories?: { slug: string; name: string }[];
@@ -103,7 +108,7 @@ function SidebarMainNavItem({
     <Link
       href={item.href}
       scroll={false}
-      prefetch={true}
+      prefetch={false}
       onClick={onClick}
       onMouseEnter={() => {
         setIsHovered(true);
@@ -147,7 +152,7 @@ function SidebarPersonalNavItem({
   return (
     <Link
       href={item.href}
-      prefetch={true}
+      prefetch={false}
       onClick={onClick}
       onMouseEnter={() => setIsHovered(true)}
       onMouseLeave={() => setIsHovered(false)}
@@ -1302,24 +1307,26 @@ function SidebarContent({
       {/* ======================================================== */}
       {/* KHÁM PHÁ BOTTOM SHEET MENU (ONFLIX STYLE) - MOBILE ONLY */}
       {/* ======================================================== */}
-      <MobileExploreSheet
-        isOpen={isExploreOpen}
-        onClose={() => setIsExploreOpen(false)}
-        onOpenCategories={() => {
-          setIsExploreOpen(false);
-          setActiveModal("categories");
-        }}
-        onOpenCountries={() => {
-          setIsExploreOpen(false);
-          setActiveModal("countries");
-        }}
-        onOpenYears={() => {
-          setIsExploreOpen(false);
-          setActiveModal("years");
-        }}
-        categoriesCount={categories.length}
-        countriesCount={countries.length}
-      />
+      {isExploreOpen && (
+        <MobileExploreSheet
+          isOpen={isExploreOpen}
+          onClose={() => setIsExploreOpen(false)}
+          onOpenCategories={() => {
+            setIsExploreOpen(false);
+            setActiveModal("categories");
+          }}
+          onOpenCountries={() => {
+            setIsExploreOpen(false);
+            setActiveModal("countries");
+          }}
+          onOpenYears={() => {
+            setIsExploreOpen(false);
+            setActiveModal("years");
+          }}
+          categoriesCount={categories.length}
+          countriesCount={countries.length}
+        />
+      )}
 
       {/* ======================================================== */}
       {/* FULLSCREEN MODAL DANH MỤC RIÊNG BIỆT (THỂ LOẠI / QUỐC GIA / NĂM)    */}

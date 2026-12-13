@@ -4,21 +4,11 @@ import "./globals.css";
 import { LoadingProvider } from "@/components/ui/loading-context";
 import { WebsiteStructuredData, OrganizationStructuredData } from "@/components/seo/structured-data";
 import HydrationFix from "@/components/ui/hydration-fix";
-import { PWAInstaller, PerformanceMonitor } from "@/components/pwa-init";
-import SecurityGuard from "@/components/ui/security-guard";
-import NotificationBanner from "@/components/ui/notification-banner";
-import SpeculationRules from "@/components/seo/speculation-rules";
-import { Toaster } from "sonner";
-import AnnouncementBanner from "@/components/announcement-banner";
 import { getSiteConfig } from "@/lib/site-config";
 import AppShell from "@/components/layout/app-shell";
+import DeferredGlobalUI from "@/components/layout/deferred-global-ui";
 import { UserAuthProvider } from "@/context/user-auth-context";
 import { NavigationTabProvider } from "@/context/navigation-tab-context";
-import AuthModal from "@/components/auth/auth-modal";
-import VietnamCopyrightModal from "@/components/modals/vietnam-copyright-modal";
-import AdFloatingSystem from "@/components/ads/ad-floating-system";
-import PipWrapper from "@/components/player/pip-wrapper";
-import ScrollToTop from "@/components/ui/scroll-to-top";
 
 // Be Vietnam Pro — font hỗ trợ tiếng Việt tốt nhất, sans-serif hiện đại
 const beVietnam = Be_Vietnam_Pro({
@@ -155,11 +145,9 @@ export default function RootLayout({
   return (
     <html lang="vi" suppressHydrationWarning className="dark">
       <head>
-        {/* DNS Preconnect & Prefetch — Tối ưu cho ảnh CDN Edge và API */}
-        <link rel="preconnect" href="https://img.phimapi.com" crossOrigin="anonymous" />
-        <link rel="dns-prefetch" href="https://img.phimapi.com" />
-        <link rel="preconnect" href="https://phimimg.com" crossOrigin="anonymous" />
+        {/* DNS Prefetch — nhẹ băng thông, không lãng phí kết nối TLS thừa khi ảnh trang chủ dùng /_img first-party */}
         <link rel="dns-prefetch" href="https://phimimg.com" />
+        <link rel="dns-prefetch" href="https://img.phimapi.com" />
         <link rel="dns-prefetch" href="https://phimapi.com" />
         <link rel="dns-prefetch" href="https://img.ophim.live" />
 
@@ -217,17 +205,11 @@ export default function RootLayout({
           Chuyển đến nội dung chính
         </a>
 
-        {/* Frontend Security */}
-        <SecurityGuard />
-
         {/* Structured Data SEO */}
         <WebsiteStructuredData url="https://hiphim.one" />
         <OrganizationStructuredData url="https://hiphim.one" />
 
         <HydrationFix />
-
-        {/* Global Admin Announcement Banner */}
-        <AnnouncementBanner initialAnnouncement={siteConfig.announcement} />
 
         {/* Main App with User Auth & Instant Loading */}
         <UserAuthProvider>
@@ -236,47 +218,8 @@ export default function RootLayout({
               <AppShell>{children}</AppShell>
             </NavigationTabProvider>
           </LoadingProvider>
-          <AuthModal />
-          <VietnamCopyrightModal />
-          <PipWrapper />
-          <AdFloatingSystem />
+          <DeferredGlobalUI initialAnnouncement={siteConfig.announcement} />
         </UserAuthProvider>
-
-        {/* Lazy-init sau khi page load */}
-        <PWAInstaller />
-        <PerformanceMonitor />
-
-        {/* PWA Notification prompt */}
-        <NotificationBanner />
-
-        {/* Speculation Rules cho instant navigation */}
-        <SpeculationRules />
-
-        {/* Toast notifications */}
-        <Toaster
-          position="top-right"
-          richColors
-          expand={false}
-          closeButton
-          theme="dark"
-          offset={16}
-          toastOptions={{
-            duration: 4200,
-            classNames: {
-              toast: "hiphim-toast",
-              title: "hiphim-toast-title",
-              description: "hiphim-toast-description",
-              closeButton: "hiphim-toast-close",
-              success: "hiphim-toast-success",
-              error: "hiphim-toast-error",
-              warning: "hiphim-toast-warning",
-              info: "hiphim-toast-info",
-            },
-          }}
-        />
-
-        {/* Global Floating Scroll To Top Button */}
-        <ScrollToTop />
       </body>
     </html>
   );

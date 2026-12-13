@@ -1,11 +1,20 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "hiphim-updates",
-	"main": ".open-next/worker.js",
+	"main": "custom-worker.mjs",
 	"compatibility_date": "2026-12-04",
 	"compatibility_flags": [
 		"nodejs_compat",
 		"global_fetch_strictly_public"
+	],
+	"version_metadata": {
+		"binding": "CF_VERSION_METADATA"
+	},
+	"kv_namespaces": [
+		{
+			"binding": "HIPHIM_KV",
+			"id": "c9422d097669450499c94f561e58da14"
+		}
 	],
 	"observability": {
 		"enabled": true,

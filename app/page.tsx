@@ -12,10 +12,10 @@ import {
   getCachedNewUpdates,
   getCachedTopicMovies,
   getCachedFilteredMovies,
+  slimHomeCardMovie,
 } from "@/lib/data";
 import ReactDOM from "react-dom";
 import { getMovieImageCandidates } from "@/lib/image-helper";
-import { getSiteConfig } from "@/lib/site-config";
 
 type HomeProps = {
   searchParams: Promise<{
@@ -94,11 +94,8 @@ export default async function Home({ searchParams }: HomeProps) {
   const typeList = params.typeList || (params as any).typelist;
   const hasFilters = Boolean(typeList || category || topic || params.country || params.year);
 
-  // Fetch navigation data in parallel — all cached, near-instant after first request
-  const [categories, countries] = await Promise.all([
-    getCachedCategories().catch(() => []),
-    getCachedCountries().catch(() => []),
-  ]);
+  let categories: any[] = [];
+  let countries: any[] = [];
 
   // Only fetch home page data when no filters active
   let initialMovies: any[] = [];
@@ -110,39 +107,58 @@ export default async function Home({ searchParams }: HomeProps) {
   let initialPageInfo: any = null;
 
   if (hasFilters) {
-    const filterData = await getCachedFilteredMovies({
-      typeList,
-      category,
-      topic,
-      country: params.country,
-      year: params.year,
-      page: index,
-      sortField: params.sortField,
-      sortType: params.sortType,
-      sortLang: params.sortLang,
-      limit: Number(params.limit) || 20,
-    });
+    // Only fetch filter taxonomy when user is actually on a filtered view
+    const [cats, ctrys, filterData] = await Promise.all([
+      getCachedCategories().catch(() => []),
+      getCachedCountries().catch(() => []),
+      getCachedFilteredMovies({
+        typeList,
+        category,
+        topic,
+        country: params.country,
+        year: params.year,
+        page: index,
+        sortField: params.sortField,
+        sortType: params.sortType,
+        sortLang: params.sortLang,
+        limit: Number(params.limit) || 20,
+      }),
+    ]);
+    categories = cats;
+    countries = ctrys;
     initialFilteredMovies = filterData.items;
     initialPageInfo = filterData.pagination;
   } else {
-    // Parallel fetch — all cached separately
+    // Single parallel wave — zero waterfall, zero unused taxonomy fetches
     const [newUpdates, featuredList, ...topicMoviesList] = await Promise.all([
       getCachedNewUpdates(),
       getCachedFeaturedMovies(),
-      ...TOPICS.map((t) => getCachedTopicMovies(t.slug, 16)),
+      getCachedTopicMovies("phim-bo", 6),
+      getCachedTopicMovies("phim-le", 12),
+      getCachedTopicMovies("hoat-hinh", 12),
     ]);
 
-    initialMovies = newUpdates;
-    featuredMovies = featuredList;
+    // Slice & slim homepage RSC payloads to exact rendered counts (cuts HTML/RSC bytes dramatically)
+    initialMovies = (newUpdates || []).slice(0, 12).map(slimHomeCardMovie);
+    featuredMovies = (featuredList || []).slice(0, 7);
+    const topicLimits = [5, 12, 12];
     topicsWithMovies = TOPICS.map((t, idx) => ({
       ...t,
-      movies: topicMoviesList[idx] || [],
+      movies: (topicMoviesList[idx] || []).slice(0, topicLimits[idx]).map(slimHomeCardMovie),
     }));
 
-    // Preload hero LCP image directly in initial SSR HTML head
-    const firstHero = (featuredMovies && featuredMovies[0]) || (initialMovies && initialMovies[0]);
+    // Align hero #1 ordering with HomeClient and preload the exact optimized LCP backdrop
+    const heroCandidates = [...featuredMovies, ...initialMovies].filter(
+      (m) => m?.thumb_url || m?.poster_url
+    );
+    const spiderIdx = heroCandidates.findIndex(
+      (m: any) =>
+        m?.slug === "nguoi-nhen-khoi-dau-moi" ||
+        m?.name?.toLowerCase().includes("người nhện: khởi đầu mới")
+    );
+    const firstHero = spiderIdx >= 0 ? heroCandidates[spiderIdx] : heroCandidates[0];
     if (firstHero) {
-      const candidates = getMovieImageCandidates(firstHero, "backdrop");
+      const candidates = getMovieImageCandidates(firstHero, "backdrop", { optimize: true });
       if (candidates && candidates[0]) {
         ReactDOM.preload(candidates[0], { as: "image", fetchPriority: "high" });
       }
@@ -152,7 +168,7 @@ export default async function Home({ searchParams }: HomeProps) {
   return (
     <>
       {hasFilters ? (
-        <main className="w-full px-3.5 sm:px-6 lg:px-6 xl:px-8 pb-20 pt-16 sm:pt-20">
+        <div className="w-full px-3.5 sm:px-6 lg:px-6 xl:px-8 pb-20 pt-16 sm:pt-20">
           <MovieListClient
             index={index}
             category={category}
@@ -163,14 +179,13 @@ export default async function Home({ searchParams }: HomeProps) {
             initialMovies={initialFilteredMovies}
             initialPageInfo={initialPageInfo}
           />
-        </main>
+        </div>
       ) : (
         <HomeClient
           initialMovies={initialMovies}
           initialTopicsWithMovies={topicsWithMovies}
           topics={TOPICS}
           featuredMovies={featuredMovies}
-          categories={categories as any[]}
         />
       )}
     </>

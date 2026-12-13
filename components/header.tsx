@@ -2,15 +2,18 @@
 
 import { useState, useEffect, memo, Suspense } from "react";
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useSearchParams, useRouter } from "next/navigation";
 import { Search, LayoutGrid, ChevronLeft } from "lucide-react";
 import { cn } from "@/lib/utils";
-import SearchOverlay from "@/components/search/search-overlay";
 import UserMenu from "@/components/auth/user-menu";
 import NotificationBell from "@/components/notifications/notification-bell";
 import BrandLogo from "@/components/ui/brand-logo";
 import { pipStore } from "@/lib/pip-store";
-import { preconnect } from "react-dom";
+
+const SearchOverlay = dynamic(() => import("@/components/search/search-overlay"), {
+  ssr: false,
+});
 
 interface HeaderProps {
   categories?: { slug: string; name: string }[];
@@ -22,12 +25,6 @@ function HeaderComponent({}: HeaderProps) {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const router = useRouter();
-
-  useEffect(() => {
-    preconnect("https://phimapi.com", { crossOrigin: "anonymous" });
-    preconnect("https://img.phimapi.com", { crossOrigin: "anonymous" });
-    preconnect("https://phimimg.com", { crossOrigin: "anonymous" });
-  }, []);
 
   const [showSearchOverlay, setShowSearchOverlay] = useState(false);
   const [isMenuOpen, setIsMenuOpen] = useState(false);
@@ -260,11 +257,13 @@ function HeaderComponent({}: HeaderProps) {
         </div>
       </header>
 
-      {/* Fullscreen Search Overlay */}
-      <SearchOverlay
-        isOpen={showSearchOverlay}
-        onClose={() => setShowSearchOverlay(false)}
-      />
+      {/* Fullscreen Search Overlay — loaded dynamically only when opened */}
+      {showSearchOverlay && (
+        <SearchOverlay
+          isOpen={showSearchOverlay}
+          onClose={() => setShowSearchOverlay(false)}
+        />
+      )}
     </>
   );
 }
