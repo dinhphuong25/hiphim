@@ -341,6 +341,11 @@ async function fetchAndCacheHtml(request, env, ctx, cacheKey, isCleanHome, kvHom
 
 export default {
   async fetch(request, env, ctx) {
+    if (typeof env?.RESEND_API_KEY === "string") {
+      const runtimeEnv = globalThis.__ENV__ || (globalThis.__ENV__ = {});
+      runtimeEnv.RESEND_API_KEY = env.RESEND_API_KEY;
+    }
+
     const url = new URL(request.url);
 
     // 1. First-party Edge Image Transformer (zero third-party trackers)

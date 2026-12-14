@@ -57,6 +57,7 @@ For local development, `DATABASE_URL` and `RESEND_API_KEY` can be omitted. The a
 ## 5. Cloudflare Workers
 
 The project deploys to Cloudflare Workers through the configuration in [wrangler.jsonc](./wrangler.jsonc). Do not put `RESEND_API_KEY` in that file because it is a secret.
+The Wrangler config pins deployment to the Cloudflare account that owns `hiphim.one` and declares `RESEND_API_KEY` as required.
 
 ### Option A: Cloudflare Dashboard
 
@@ -69,6 +70,7 @@ The project deploys to Cloudflare Workers through the configuration in [wrangler
    - **Type:** Secret
    - Add it to the environment used by the deployment.
 5. Redeploy the Worker after saving the secret.
+6. Confirm `RESEND_API_KEY` is listed under **Settings > Variables and Secrets** for the same `hiphim-updates` Worker and production environment.
 
 Keep these non-secret values in `wrangler.jsonc`:
 

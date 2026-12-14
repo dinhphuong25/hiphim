@@ -222,6 +222,7 @@ async function sendEmailTransport(
       return { success: true, devMode: true, devCode: otp };
     }
 
+    console.error("[RESEND CONFIG] RESEND_API_KEY is missing from the Worker environment.");
     return {
       success: false,
       error: "Hệ thống chưa cấu hình gửi email. Vui lòng liên hệ quản trị viên.",

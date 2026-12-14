@@ -1,6 +1,7 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
 	"name": "hiphim-updates",
+	"account_id": "b90591cb48b8867491f72de833bb46ec",
 	"main": "custom-worker.mjs",
 	"compatibility_date": "2026-12-04",
 	"compatibility_flags": [
@@ -47,6 +48,9 @@
 			"service": "hiphim-updates"
 		}
 	],
+	"secrets": {
+		"required": ["RESEND_API_KEY"]
+	},
 	"vars": {
 		"EMAIL_FROM": "Hi Phim <notification@hiphim.one>",
 		"NEXT_PUBLIC_APP_URL": "https://hiphim.one"
