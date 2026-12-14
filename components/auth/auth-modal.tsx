@@ -19,6 +19,7 @@ import {
 import { useUserAuth } from "@/context/user-auth-context";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { getAuthApiError } from "@/lib/auth-api-error";
 import BrandLogo from "@/components/ui/brand-logo";
 
 // Curated high-res verified posters for the 3-column cinematic collage (RoPhim Style)
@@ -250,7 +251,14 @@ export default function AuthModal() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ email: cleanEmail }),
       });
-      const data = await res.json();
+      let data: any;
+      try {
+        data = await res.json();
+      } catch {
+        setIsSubmitting(false);
+        setErrorMessage(getAuthApiError(res.status, "gửi mã đặt lại mật khẩu"));
+        return;
+      }
       setIsSubmitting(false);
 
       if (data.success) {

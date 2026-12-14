@@ -8,6 +8,7 @@ import {
   hydrateGlobalFavorites,
   hydrateGlobalHistory,
 } from "@/hooks/useLocalStorage";
+import { getAuthApiError } from "@/lib/auth-api-error";
 
 export interface UserProfile {
   id: string;
@@ -915,7 +916,7 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         return {
           success: false,
-          error: "Máy chủ đang xử lý gửi mã OTP. Vui lòng bấm thử lại.",
+          error: getAuthApiError(res.status, "gửi mã OTP"),
         };
       }
       if (!res.ok || !data.success) {
@@ -947,7 +948,7 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         return {
           success: false,
-          error: "Máy chủ đang xử lý xác thực. Vui lòng bấm thử lại.",
+          error: getAuthApiError(res.status, "xác thực mã OTP"),
         };
       }
       if (!res.ok || !data.success) {
@@ -994,7 +995,7 @@ export function UserAuthProvider({ children }: { children: React.ReactNode }) {
       } catch {
         return {
           success: false,
-          error: "Máy chủ đang xử lý gửi lại mã OTP. Vui lòng bấm thử lại.",
+          error: getAuthApiError(res.status, "gửi lại mã OTP"),
         };
       }
       if (!res.ok || !data.success) {

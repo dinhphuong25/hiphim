@@ -113,3 +113,12 @@ The logo file must remain publicly accessible at `https://hiphim.one/favicon.svg
 3. Confirm the OTP email arrives from `notification@hiphim.one`.
 4. Test **Quên mật khẩu** and confirm the reset OTP also arrives through Resend.
 5. If delivery fails, inspect the Worker logs and the Resend **Emails** and **Logs** pages. Never print or paste the API key into logs.
+
+If registration returns HTTP 403 with a plain-text Cloudflare response, the request is blocked before it reaches the Worker:
+
+1. In Cloudflare, open **Security > Events** for `hiphim.one`.
+2. Search using the `CF-RAY` value from the failed request and inspect the rule or security product that blocked it.
+3. Adjust only the confirmed rule for the affected authentication endpoint. Keep rate limiting enabled and do not disable zone-wide WAF or bot protections.
+4. Retry registration after saving the rule.
+
+If the Worker returns an email configuration error, confirm `RESEND_API_KEY` exists as a Worker Secret in the active production environment and redeploy. A Resend 401/403 usually indicates an invalid key or permission; 422 indicates a rejected sender/recipient or unverified sending domain; 429 indicates a sending limit.

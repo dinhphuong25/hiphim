@@ -1,19 +1,3 @@
-// Ensure Uint8Array.prototype.toBase64 is polyfilled for workerd runtime (worker-mailer dependency)
-if (typeof Uint8Array !== "undefined" && typeof (Uint8Array.prototype as any).toBase64 !== "function") {
-  Object.defineProperty(Uint8Array.prototype, "toBase64", {
-    value: function () {
-      let binary = "";
-      const len = this.byteLength;
-      for (let i = 0; i < len; i++) {
-        binary += String.fromCharCode(this[i]);
-      }
-      return btoa(binary);
-    },
-    writable: true,
-    configurable: true,
-  });
-}
-
 const DEFAULT_SENDER = process.env.EMAIL_FROM || "Hi Phim <notification@hiphim.one>";
 const DEFAULT_APP_URL = "https://hiphim.one";
 
@@ -208,36 +192,6 @@ export function generatePasswordResetEmailHtml(otp: string, userName?: string): 
 </html>`;
 }
 
-async function getSmtpCredentials(): Promise<{ user: string; pass: string }> {
-  let user = (
-    process.env.GMAIL_USER ||
-    process.env.SMTP_USER ||
-    (globalThis as any)?.__ENV__?.GMAIL_USER ||
-    ""
-  ).trim();
-
-  let pass = (
-    process.env.GMAIL_APP_PASSWORD ||
-    process.env.SMTP_PASS ||
-    (globalThis as any)?.__ENV__?.GMAIL_APP_PASSWORD ||
-    ""
-  ).replace(/\s+/g, "").trim();
-
-  if (!user || !pass) {
-    try {
-      const { getCloudflareContext } = await import("@opennextjs/cloudflare");
-      const ctx = await getCloudflareContext({ async: true });
-      const env = ctx?.env as Record<string, string> | undefined;
-      if (env) {
-        if (!user && env.GMAIL_USER) user = env.GMAIL_USER.trim();
-        if (!pass && env.GMAIL_APP_PASSWORD) pass = env.GMAIL_APP_PASSWORD.replace(/\s+/g, "").trim();
-      }
-    } catch {}
-  }
-
-  return { user, pass };
-}
-
 async function resolveResendApiKey(): Promise<string> {
   const key = getResendApiKey();
   if (key) return key;
@@ -246,7 +200,10 @@ async function resolveResendApiKey(): Promise<string> {
     const ctx = await getCloudflareContext({ async: true });
     const env = ctx?.env as Record<string, string> | undefined;
     return env?.RESEND_API_KEY?.trim() || "";
-  } catch {
+  } catch (error) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("[RESEND CONFIG] Could not read Cloudflare Worker secrets:", error);
+    }
     return "";
   }
 }
@@ -259,129 +216,68 @@ async function sendEmailTransport(
   otp: string
 ): Promise<SendOtpResult> {
   const resendApiKey = await resolveResendApiKey();
-  const emailFrom = getEmailFrom();
+  if (!resendApiKey) {
+    if (process.env.NODE_ENV !== "production") {
+      console.log(`[HI PHIM EMAIL OTP DEV MODE] To: ${toEmail}; OTP: ${otp}`);
+      return { success: true, devMode: true, devCode: otp };
+    }
 
-  // 1. Try Resend REST API (if valid)
-  if (resendApiKey) {
-    try {
-      const response = await fetch("https://api.resend.com/emails", {
-        method: "POST",
-        headers: {
-          Authorization: `Bearer ${resendApiKey}`,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({
-          from: emailFrom,
-          to: [toEmail],
-          subject,
-          html: htmlContent,
-          text: textContent,
-        }),
+    return {
+      success: false,
+      error: "Hệ thống chưa cấu hình gửi email. Vui lòng liên hệ quản trị viên.",
+    };
+  }
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${resendApiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        from: getEmailFrom(),
+        to: [toEmail],
+        subject,
+        html: htmlContent,
+        text: textContent,
+      }),
+    });
+
+    if (!response.ok) {
+      const providerError = (await response.json().catch(() => null)) as
+        | { message?: string; name?: string }
+        | null;
+      console.error("[RESEND ERROR] Email request rejected:", {
+        status: response.status,
+        name: providerError?.name,
+        message: providerError?.message,
       });
 
-      if (response.ok) {
-        const resJson = (await response.json().catch(() => ({}))) as { id?: string };
-        console.log(`[RESEND SUCCESS] Sent email to ${toEmail}, id: ${resJson.id}`);
-        return { success: true, devMode: false };
+      let error = "Không thể gửi mã OTP lúc này. Vui lòng thử lại sau.";
+      if (response.status === 401 || response.status === 403) {
+        error = "Dịch vụ gửi email chưa được cấu hình đúng. Vui lòng liên hệ quản trị viên.";
+      } else if (response.status === 422) {
+        error = "Địa chỉ email gửi hoặc nhận chưa được Resend chấp nhận. Vui lòng kiểm tra cấu hình email.";
+      } else if (response.status === 429) {
+        error = "Hệ thống đang gửi quá nhiều mã OTP. Vui lòng chờ một chút rồi thử lại.";
       }
-    } catch (err) {
-      console.warn("[RESEND WARN] Request failed, switching to SMTP:", err);
+
+      return {
+        success: false,
+        error,
+      };
     }
+
+    return { success: true, devMode: false };
+  } catch (error) {
+    console.error("[RESEND ERROR] Email request failed:", error);
+    return {
+      success: false,
+      error: "Không thể kết nối dịch vụ email. Vui lòng thử lại sau.",
+    };
   }
-
-  const { user: gmailUser, pass: gmailPass } = await getSmtpCredentials();
-
-  // 2. Try worker-mailer (Cloudflare native TCP sockets on port 465 / 587)
-  if (gmailUser && gmailPass) {
-    const workerMailerConfigs = [
-      { port: 465, secure: true, startTls: false },
-      { port: 587, secure: false, startTls: true },
-    ];
-
-    for (const cfg of workerMailerConfigs) {
-      try {
-        const { WorkerMailer } = await import("worker-mailer");
-        const mailer = await WorkerMailer.connect({
-          host: "smtp.gmail.com",
-          port: cfg.port,
-          secure: cfg.secure,
-          startTls: cfg.startTls,
-          credentials: {
-            username: gmailUser,
-            password: gmailPass,
-          },
-          authType: ["login", "plain"],
-          socketTimeoutMs: 15000,
-          responseTimeoutMs: 15000,
-        });
-
-        await mailer.send({
-          from: { name: "Hi Phim", email: gmailUser },
-          to: toEmail,
-          subject,
-          html: htmlContent,
-          text: textContent,
-        });
-
-        await mailer.close().catch(() => {});
-        console.log(`[WORKER-MAILER SUCCESS] Sent email to ${toEmail} via port ${cfg.port}`);
-        return { success: true, devMode: false };
-      } catch (wmErr: any) {
-        console.warn(`[WORKER-MAILER WARN] Port ${cfg.port} failed:`, wmErr?.message || wmErr);
-      }
-    }
-  }
-
-  // 3. Fallback to standard Nodemailer (Node.js runtime / Vercel / dev)
-  if (gmailUser && gmailPass) {
-    try {
-      const nodemailer = await import("nodemailer");
-      for (const smtpConfig of [
-        { port: 465, secure: true },
-        { port: 587, secure: false },
-      ]) {
-        try {
-          const transporter = nodemailer.createTransport({
-            host: "smtp.gmail.com",
-            port: smtpConfig.port,
-            secure: smtpConfig.secure,
-            requireTLS: !smtpConfig.secure,
-            auth: { user: gmailUser, pass: gmailPass },
-            connectionTimeout: 10000,
-            greetingTimeout: 10000,
-            socketTimeout: 15000,
-          });
-
-          const info = await transporter.sendMail({
-            from: `"Hi Phim" <${gmailUser}>`,
-            replyTo: gmailUser,
-            to: toEmail,
-            subject,
-            text: textContent,
-            html: htmlContent,
-          });
-
-          console.log(`[SMTP SUCCESS] OTP email sent to ${toEmail} via port ${smtpConfig.port}: ${info.messageId}`);
-          return { success: true, devMode: false };
-        } catch {}
-      }
-    } catch (smtpErr) {
-      console.warn("[SMTP ERROR] Nodemailer unavailable or failed:", smtpErr);
-    }
-  }
-
-  // 4. Fallback dev mode in local environment
-  if (process.env.NODE_ENV !== "production") {
-    console.log(`[HI PHIM EMAIL OTP DEV MODE] To: ${toEmail}; OTP: ${otp}`);
-    return { success: true, devMode: true, devCode: otp };
-  }
-
-  return {
-    success: false,
-    error: "Không thể gửi email OTP lúc này. Vui lòng kiểm tra lại địa chỉ email hoặc thử lại sau.",
-  };
 }
-
 export async function sendPasswordResetOtpEmail(toEmail: string, otp: string, userName?: string): Promise<SendOtpResult> {
   const subject = `[Hi Phim] Mã xác thực đặt lại mật khẩu: ${otp}`;
   const textContent = `Xin chào ${userName || "bạn"},\n\nMã xác thực đặt lại mật khẩu Hi Phim của bạn là: ${otp}\n\nMã có hiệu lực trong 5 phút. Tuyệt đối không chia sẻ mã này cho bất kỳ ai.\n\nTrân trọng,\nĐội ngũ Hi Phim\nhttps://hiphim.one`;

@@ -49,7 +49,6 @@
 	],
 	"vars": {
 		"EMAIL_FROM": "Hi Phim <notification@hiphim.one>",
-		"NEXT_PUBLIC_APP_URL": "https://hiphim.one",
-		"GMAIL_USER": "notification.hiphim@gmail.com"
+		"NEXT_PUBLIC_APP_URL": "https://hiphim.one"
 	}
 }
